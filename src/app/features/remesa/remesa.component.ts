@@ -17,12 +17,18 @@ import { AuthService } from '../../core/auth.service';
 import { SearchableSelectComponent } from '../../shared/searchable-select.component';
 import { TelInputComponent } from '../../shared/tel-input.component';
 import { CajeroService } from '../../core/cajero.service';
+import { HermesDocumentDeliveryService } from '../../core/hermes-document-delivery.service';
 import { ClienteInfo, Catalogos, CuentaBancariaCobro, ComplementoData } from '../../core/models';
-import { forkJoin, Subject, Subscription } from 'rxjs';
-import { debounceTime } from 'rxjs/operators';
+import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { catchError, debounceTime } from 'rxjs/operators';
 import Swal from 'sweetalert2';
 
 type Step = 'cliente' | 'destinatario' | 'operacion' | 'resultado';
+
+function normalizarWhatsappBolivia(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  return /^\d{8}$/.test(digits) ? `591${digits}` : digits;
+}
 
 class FondosErrorStateMatcher implements ErrorStateMatcher {
   isErrorState(control: AbstractControl | null): boolean {
@@ -118,7 +124,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
               <mat-label>Expedición</mat-label>
               <mat-icon matPrefix>place</mat-icon>
               <mat-select [(ngModel)]="clienteDoc.expedicion" (selectionChange)="buscarCliente()">
-                <mat-option value="0" disabled>Seleccione</mat-option>
+                <mat-option value="-1" disabled>Seleccione</mat-option>
                 @for (e of cat.expediciones; track e['id_expedicion']) {
                   <mat-option [value]="e['id_expedicion']">{{ e['descripcion'] }}</mat-option>
                 }
@@ -294,16 +300,17 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
                   <mat-form-field appearance="outline">
                     <mat-label>Celular</mat-label>
                     <mat-icon matPrefix>smartphone</mat-icon>
-                    <app-tel-input required [(ngModel)]="cliente.celular" (ngModelChange)="onClienteCelularChange($event)"></app-tel-input>
+                    <app-tel-input required [(ngModel)]="cliente.celular" [countryIso]="celularCountryIso"
+                      (ngModelChange)="onClienteCelularChange($event)" (countryIsoChange)="onClienteCountryChange($event)"></app-tel-input>
                     @if (clienteCampoInvalido(cliente.celular)) { <mat-error>El celular es obligatorio</mat-error> }
                   </mat-form-field>
                 </div>
                 @if (!mismoNro) {
                   <mat-form-field appearance="outline"><mat-label>Tel. Domicilio</mat-label><mat-icon matPrefix>call</mat-icon>
-                    <app-tel-input [(ngModel)]="cliente.tel_dom"></app-tel-input>
+                    <app-tel-input [(ngModel)]="cliente.tel_dom" [countryIso]="telDomCountryIso" (countryIsoChange)="telDomCountryIso = $event"></app-tel-input>
                   </mat-form-field>
                   <mat-form-field appearance="outline"><mat-label>Tel. Trabajo</mat-label><mat-icon matPrefix>call</mat-icon>
-                    <app-tel-input [(ngModel)]="cliente.tel_trab"></app-tel-input>
+                    <app-tel-input [(ngModel)]="cliente.tel_trab" [countryIso]="telTrabCountryIso" (countryIsoChange)="telTrabCountryIso = $event"></app-tel-input>
                   </mat-form-field>
                 }
                 @if (!mismoNro) { <div class="form-break"></div> }
@@ -446,14 +453,14 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
             <mat-form-field appearance="outline"><mat-label>Domicilio</mat-label><mat-icon matPrefix>home</mat-icon>
               <input matInput type="text" [(ngModel)]="destinatario.domicilio" autocomplete="off">
             </mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Email (opcional)</mat-label><mat-icon matPrefix>mail</mat-icon>
-              <input matInput type="email" [(ngModel)]="destinatario.email" autocomplete="off"
+            <mat-form-field appearance="outline"><mat-label>Email{{ requiereCuentaPagoChile ? ' *' : ' (opcional)' }}</mat-label><mat-icon matPrefix>mail</mat-icon>
+              <input matInput type="email" [(ngModel)]="destinatario.email" autocomplete="off" [required]="requiereCuentaPagoChile"
                      placeholder="correo@ejemplo.com">
             </mat-form-field>
           </div>
           <div class="form-row three">
-            <mat-form-field appearance="outline"><mat-label>Documento Destinatario</mat-label><mat-icon matPrefix>badge</mat-icon>
-              <input matInput type="text" [(ngModel)]="destinatario.num_doc_identidad_d" autocomplete="off">
+            <mat-form-field appearance="outline"><mat-label>Documento Destinatario{{ requiereCuentaPagoChile ? ' *' : '' }}</mat-label><mat-icon matPrefix>badge</mat-icon>
+              <input matInput type="text" [(ngModel)]="destinatario.num_doc_identidad_d" autocomplete="off" [required]="requiereCuentaPagoChile">
             </mat-form-field>
           </div>
 
@@ -471,7 +478,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
                 </mat-select>
                 </mat-form-field>
               </div>
-              @if (formaPagoChile === 2) {
+              @if (requiereCuentaPagoChile) {
                 <div class="field">
                   <label>Banco Destino *</label>
                   <mat-form-field appearance="outline"><mat-label>Banco Destino *</mat-label><mat-icon matPrefix>account_balance</mat-icon>
@@ -484,9 +491,9 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
                   </mat-form-field>
                 </div>
                 <mat-form-field appearance="outline">
-                  <mat-label>Nro. Cuenta *</mat-label>
+                  <mat-label>NCB · Número de Cuenta Bancaria *</mat-label>
                   <mat-icon matPrefix>account_balance_wallet</mat-icon>
-                  <input matInput type="text" [(ngModel)]="cuentaDestinoChile" autocomplete="off" placeholder="Número de cuenta">
+                  <input matInput type="text" [(ngModel)]="cuentaDestinoChile" autocomplete="off" placeholder="Número de cuenta bancaria" required>
                 </mat-form-field>
               }
             </div>
@@ -1082,9 +1089,9 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
                 </div>
                 <div class="confirm-row">
                   <span class="confirm-label"><mat-icon>payments</mat-icon>Pago en Chile</span>
-                  <strong>{{ formaPagoChile === 2 ? 'Depósito a Cuenta' : 'Efectivo Ventanilla' }}</strong>
+                  <strong>{{ formaPagoChileLabel }}</strong>
                 </div>
-                @if (formaPagoChile === 2) {
+                @if (requiereCuentaPagoChile) {
                   <div class="confirm-row">
                     <span class="confirm-label"><mat-icon>account_balance</mat-icon>Banco / Cuenta</span>
                     <strong>{{ getBancoChileLabel() }} - {{ cuentaDestinoChile }}</strong>
@@ -1173,7 +1180,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
       <!-- ===== STEP 4: RESULTADO ===== -->
       @if (step === 'resultado' && resultado) {
         <!-- ── Screen view (hidden on print) ── -->
-        <div class="section-card result-card no-print">
+        <div class="section-card result-card compact-result no-print">
           <div class="result-icon">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </div>
@@ -1245,6 +1252,10 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
             <button class="btn-secondary" (click)="abrirPdfPopup('factura')">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               Factura
+            </button>
+            <button class="btn-secondary whatsapp-btn" (click)="enviarComprobanteWhatsApp()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 9.6 9.6 0 0 1-4.5-1.2L3 20l1.3-4.7A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.2 8.5c.2-.5.4-.5.7-.5h.4c.1 0 .3 0 .4.3l.8 1.8c.1.2.1.4 0 .6l-.5.6c-.1.1-.2.3-.1.5.5.9 1.2 1.6 2.1 2.1.2.1.3 0 .5-.1l.6-.7c.2-.2.4-.2.6-.1l1.8.8c.3.1.3.3.3.4v.4c0 .3-.1.5-.5.7-.4.2-1.2.4-2.7-.3-1-.5-2.1-1.4-2.9-2.4-.6-.8-1.2-2-.9-2.9z"/></svg>
+              Enviar por WhatsApp
             </button>
             <button class="btn-primary" (click)="nuevaRemesa()">Nueva Remesa</button>
           </div>
@@ -1842,6 +1853,28 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
       font-size: 13px; font-weight: 700; color: var(--text-primary, #14213d); text-transform: uppercase;
       letter-spacing: .05em; margin-bottom: 12px;
     }
+    .compact-result { padding: 18px 22px; }
+    .compact-result .result-icon { float: left; margin: 0 10px 0 0; line-height: 0; }
+    .compact-result .result-icon svg { width: 34px; height: 34px; }
+    .compact-result .result-title { min-height: 34px; display: flex; align-items: center; text-align: left; margin: 0 0 12px; font-size: 18px; }
+    .compact-result .result-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; clear: both; }
+    .compact-result .result-item { min-height: 50px; padding: 9px 12px; border-radius: 8px; }
+    .compact-result .result-label { margin-bottom: 2px; font-size: 9px; }
+    .compact-result .result-value { font-size: 13px; line-height: 1.25; }
+    .compact-result .result-value.big { font-size: 18px; }
+    .compact-result .result-value.sm { font-size: 12px; }
+    .compact-result .result-footnote { display: none; }
+    .compact-result .factura-section { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 8px; }
+    .compact-result .factura-header { margin: 0; white-space: nowrap; font-size: 10px; }
+    .compact-result .factura-section .result-grid { flex: 1; grid-template-columns: 130px 1fr; margin: 0; }
+    .compact-result .factura-section .result-item { min-height: 0; padding: 7px 10px; }
+    .compact-result .factura-section .full-width { display: none; }
+    .compact-result .form-actions { margin-top: 10px; padding-top: 10px; }
+    .whatsapp-btn { background: #25d366 !important; border-color: #25d366 !important; color: #fff !important; font-weight: 700; }
+    .whatsapp-btn:hover { background: #1fae55 !important; border-color: #1fae55 !important; }
+    .whatsapp-btn svg { stroke: currentColor; }
+    @media (max-width: 1100px) { .compact-result .result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .compact-result { padding: 14px; } .compact-result .result-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .compact-result .factura-section { display: block; } .compact-result .factura-header { margin-bottom: 7px; } .compact-result .form-actions { flex-wrap: wrap; } }
 
     /* ===== SPINNER ===== */
     .spinner {
@@ -1913,6 +1946,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
   private remesaSvc = inject(RemesaService);
   private cambioSvc = inject(CambioService);
   private cajeroSvc = inject(CajeroService);
+  private hermesDocuments = inject(HermesDocumentDeliveryService);
   private sanitizer = inject(DomSanitizer);
   private auth = inject(AuthService);
 
@@ -1932,7 +1966,8 @@ export class RemesaComponent implements OnInit, OnDestroy {
   };
 
   // Step 1: Cliente
-  clienteDoc = { tipoDoc: 1, documento: '', expedicion: '0' };
+  // -1 representa el placeholder; 0 es "NO APLICA" y es consultable.
+  clienteDoc = { tipoDoc: 1, documento: '', expedicion: '-1' };
   cliente: ClienteInfo = this.emptyCliente();
   clienteEncontrado: boolean | null = null;
   clienteBusquedaIntentada = false;
@@ -1942,6 +1977,9 @@ export class RemesaComponent implements OnInit, OnDestroy {
   ciudadesFiltradas: any[] = [];
   showNitField = false;
   mismoNro = true;
+  celularCountryIso = 'bo';
+  telDomCountryIso = 'bo';
+  telTrabCountryIso = 'bo';
 
   // Step 2: Destinatario
   destinatario = this.emptyDestinatario();
@@ -2121,7 +2159,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
     if (this.isExtranjero) {
       if (+this.cliente.id_pais <= 0) f.push('País');
     } else {
-      if (+this.clienteDoc.expedicion === 0) f.push('Expedición');
+      if (+this.clienteDoc.expedicion < 0) f.push('Expedición');
       if (!this.cliente.domicilio?.trim()) f.push('Domicilio');
       if (+this.cliente.id_actividad_economica <= 0) f.push('Actividad Económica');
       if (+this.cliente.id_ciudad <= 0) f.push('Ciudad');
@@ -2131,8 +2169,20 @@ export class RemesaComponent implements OnInit, OnDestroy {
 
   get destinatarioReady(): boolean {
     if (!this.destinatario.nombres || !this.destinatario.ape_pat) return false;
-    if (this.formaPagoChile === 2 && (!this.bancoChile || this.bancoChile === '0' || !this.cuentaDestinoChile.trim())) return false;
+    if (this.requiereCuentaPagoChile && (
+      !this.bancoChile || this.bancoChile === '0' || !this.cuentaDestinoChile.trim()
+      || !this.destinatario.num_doc_identidad_d?.trim()
+      || !/^\S+@\S+\.\S+$/.test(this.destinatario.email?.trim() || '')
+    )) return false;
     return true;
+  }
+
+  get requiereCuentaPagoChile(): boolean {
+    return !!this.formasPagoChile.find(forma => forma.id === +this.formaPagoChile)?.requiere_cuenta;
+  }
+
+  get formaPagoChileLabel(): string {
+    return this.formasPagoChile.find(forma => forma.id === +this.formaPagoChile)?.descripcion || 'Pago en Chile';
   }
 
   get montoLabel(): string {
@@ -2276,7 +2326,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
     this.clienteBusquedaIntentada = true;
     const doc = this.clienteDoc.documento.trim();
     const exp = +this.clienteDoc.expedicion;
-    if (!doc || !exp) return;
+    if (!doc || exp < 0) return;
 
     this.buscandoCliente = true;
     this.cambioSvc.buscarCliente(doc, +this.clienteDoc.tipoDoc, exp).subscribe({
@@ -2284,6 +2334,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
         this.buscandoCliente = false;
         if (found) {
           this.cliente = { ...found };
+          this.clienteDoc.expedicion = String(found.id_expedicion ?? exp);
           this.clienteEncontrado = true;
           this.showClienteForm = false;
           this.showNitField = !!(found.nit && found.nit !== '0' && found.nit.trim());
@@ -2305,9 +2356,14 @@ export class RemesaComponent implements OnInit, OnDestroy {
           }
         }
       },
-      error: () => {
+      error: (err) => {
         this.buscandoCliente = false;
-        this.snack.open('Error al buscar cliente', 'OK', { duration: 3000 });
+        Swal.fire({
+          icon: 'warning',
+          title: 'No se pudo buscar el cliente',
+          text: err?.message || 'Error buscando cliente',
+          confirmButtonColor: '#F58634',
+        });
       },
     });
   }
@@ -2351,10 +2407,17 @@ export class RemesaComponent implements OnInit, OnDestroy {
   private replicarCelular(): void {
     this.cliente.tel_dom = this.cliente.celular ?? '';
     this.cliente.tel_trab = this.cliente.celular ?? '';
+    this.telDomCountryIso = this.celularCountryIso;
+    this.telTrabCountryIso = this.celularCountryIso;
   }
 
   onClienteCelularChange(celular: string): void {
     this.cliente.celular = celular ?? '';
+    if (this.mismoNro) this.replicarCelular();
+  }
+
+  onClienteCountryChange(countryIso: string): void {
+    this.celularCountryIso = countryIso;
     if (this.mismoNro) this.replicarCelular();
   }
 
@@ -2689,8 +2752,8 @@ export class RemesaComponent implements OnInit, OnDestroy {
 
     const dest = {
       ...this.destinatario,
-      id_banco_chile: this.formaPagoChile === 2 ? +this.bancoChile : null,
-      cuenta: this.formaPagoChile === 2 ? this.cuentaDestinoChile.trim() : (this.destinatario.cuenta || ''),
+      id_banco_chile: this.requiereCuentaPagoChile ? +this.bancoChile : null,
+      cuenta: this.requiereCuentaPagoChile ? this.cuentaDestinoChile.trim() : (this.destinatario.cuenta || ''),
     };
 
     this.remesaSvc.registrarRemesa({
@@ -2847,7 +2910,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
   }
 
   onFormaPagoChileChange(): void {
-    if (this.formaPagoChile !== 2) {
+    if (!this.requiereCuentaPagoChile) {
       this.bancoChile = '0';
       this.cuentaDestinoChile = '';
     }
@@ -2856,7 +2919,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
   nuevaRemesa(): void {
     this.step = 'cliente';
     this.remesaUuid = null;
-    this.clienteDoc = { tipoDoc: 1, documento: '', expedicion: '0' };
+    this.clienteDoc = { tipoDoc: 1, documento: '', expedicion: '-1' };
     this.cliente = this.emptyCliente();
     this.clienteEncontrado = null;
     this.showClienteForm = false;
@@ -2927,6 +2990,55 @@ export class RemesaComponent implements OnInit, OnDestroy {
         this.showPdfPopup = false;
         this.snack.open(`Error al generar ${tipo === 'comprobante' ? 'el comprobante' : 'la factura'} PDF`, 'Cerrar', { duration: 3000 });
       },
+    });
+  }
+
+  enviarComprobanteWhatsApp(): void {
+    if (!this.resultado?.id_remesa) return;
+    const id = this.resultado.id_remesa;
+    Swal.fire({
+      title: 'Enviar documentos por WhatsApp',
+      input: 'tel',
+      inputLabel: 'Número con código de país',
+      inputValue: this.cliente.celular || '',
+      inputPlaceholder: '59170000001',
+      showCancelButton: true,
+      confirmButtonText: 'Enviar comprobante y factura',
+      inputValidator: value => /^\+?[1-9]\d{7,14}$/.test(value || '') ? undefined : 'Ingresa un número válido con código de país',
+    }).then(result => {
+      if (!result.isConfirmed) return;
+      const recipient = normalizarWhatsappBolivia(result.value);
+      const comprobante = this.hermesDocuments.request({
+        recipient,
+        documentType: 'REMITTANCE_RECEIPT',
+        documentId: String(id),
+        filename: `Comprobante_Remesa_${id}.pdf`,
+        idempotencyKey: `remittance:${id}:receipt`,
+        templateVariables: {
+          codigo_remesa: String(this.resultado!.codigo),
+          pais_destino: this.resultado!.destino,
+          fecha: this.resultado!.fecha,
+        },
+      }).pipe(catchError(error => of({ error })));
+
+      const factura = this.hermesDocuments.request({
+        recipient,
+        documentType: 'REMITTANCE_INVOICE',
+        documentId: String(id),
+        filename: `Factura_Comision_Remesa_${id}.pdf`,
+        idempotencyKey: `remittance:${id}:invoice`,
+      }).pipe(catchError(error => of({ error })));
+
+      forkJoin({ comprobante, factura }).subscribe({
+        next: entregas => {
+          const fallidas = Object.values(entregas).filter((entrega: any) => entrega.error).length;
+          if (fallidas) {
+            this.snack.open(`Se solicitó ${2 - fallidas} de 2 documentos. Revisa la factura pendiente.`, 'OK', { duration: 5000 });
+            return;
+          }
+          this.snack.open('Comprobante y factura solicitados para envío.', 'OK', { duration: 4000 });
+        },
+      });
     });
   }
 

@@ -21,6 +21,20 @@ export class CajeroService {
     }));
   }
 
+  /**
+   * Clave de idempotencia (UUID v4) por operación monetaria. El interceptor
+   * reutiliza el mismo cuerpo al reintentar tras un 401/corte, así que el uuid
+   * se mantiene estable y la API devuelve el resultado original sin duplicar.
+   * Fallback porque crypto.randomUUID exige contexto seguro (https).
+   */
+  private uuid(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
+
   misCajas(): Observable<CajaInfo[]> {
     return this.unwrap(this.http.get<Envelope<CajaInfo[]>>(`${this.base}/mis-cajas`));
   }
@@ -41,6 +55,7 @@ export class CajeroService {
     return this.unwrap(this.http.post<Envelope<AperturaResponse>>(`${this.base}/apertura`, {
       id_caja: idCaja,
       montos,
+      uuid: this.uuid(),
     }));
   }
 
@@ -49,6 +64,7 @@ export class CajeroService {
       id_caja: idCaja,
       montos,
       justificacion_diferencia: justificacionDiferencia,
+      uuid: this.uuid(),
     }));
   }
 
@@ -56,6 +72,7 @@ export class CajeroService {
     return this.unwrap(this.http.post<Envelope<CierreResponse>>(`${this.base}/cierre-con-apertura`, {
       id_caja: idCaja,
       montos,
+      uuid: this.uuid(),
     }));
   }
 
@@ -77,31 +94,31 @@ export class CajeroService {
 
   traspasoBoveda(idCaja: number, monto: number, concepto: string, cortes: DenominacionInput[]): Observable<MovimientoResponse> {
     return this.unwrap(this.http.post<Envelope<MovimientoResponse>>(`${this.base}/traspaso-boveda`, {
-      id_caja: idCaja, monto, concepto, cortes,
+      id_caja: idCaja, monto, concepto, cortes, uuid: this.uuid(),
     }));
   }
 
   traspasoCajero(idCajaOrigen: number, idCajaDestino: number, monto: number, concepto: string, cortes: DenominacionInput[]): Observable<MovimientoResponse> {
     return this.unwrap(this.http.post<Envelope<MovimientoResponse>>(`${this.base}/traspaso-cajero`, {
-      id_caja_origen: idCajaOrigen, id_caja_destino: idCajaDestino, monto, concepto, cortes,
+      id_caja_origen: idCajaOrigen, id_caja_destino: idCajaDestino, monto, concepto, cortes, uuid: this.uuid(),
     }));
   }
 
   transferenciaBoveda(idBovedaOrigen: number, idBovedaDestino: number, monto: number, concepto: string, cortes: DenominacionInput[]): Observable<MovimientoResponse> {
     return this.unwrap(this.http.post<Envelope<MovimientoResponse>>(`${this.base}/transferencia-boveda`, {
-      id_boveda_origen: idBovedaOrigen, id_boveda_destino: idBovedaDestino, monto, concepto, cortes,
+      id_boveda_origen: idBovedaOrigen, id_boveda_destino: idBovedaDestino, monto, concepto, cortes, uuid: this.uuid(),
     }));
   }
 
   transferenciaCajaAgencia(idCaja: number, idAgenciaDestino: number, idBovedaDestino: number, monto: number, concepto: string, cortes: DenominacionInput[]): Observable<MovimientoResponse> {
     return this.unwrap(this.http.post<Envelope<MovimientoResponse>>(`${this.base}/transferencia-caja-agencia`, {
-      id_caja: idCaja, id_agencia_destino: idAgenciaDestino, id_boveda_destino: idBovedaDestino, monto, concepto, cortes,
+      id_caja: idCaja, id_agencia_destino: idAgenciaDestino, id_boveda_destino: idBovedaDestino, monto, concepto, cortes, uuid: this.uuid(),
     }));
   }
 
   egreso(idCaja: number, monto: number, concepto: string, origen: string, beneficiario: string, categoria: string): Observable<MovimientoResponse> {
     return this.unwrap(this.http.post<Envelope<MovimientoResponse>>(`${this.base}/egreso`, {
-      id_caja: idCaja, monto, concepto, origen, beneficiario, categoria,
+      id_caja: idCaja, monto, concepto, origen, beneficiario, categoria, uuid: this.uuid(),
     }));
   }
 
@@ -140,7 +157,7 @@ export class CajeroService {
 
   ingreso(idCaja: number, monto: number, concepto: string, origenIngreso: string, entregadoPor: string, categoria: string): Observable<MovimientoResponse> {
     return this.unwrap(this.http.post<Envelope<MovimientoResponse>>(`${this.base}/ingreso`, {
-      id_caja: idCaja, monto, concepto, origen_ingreso: origenIngreso, entregado_por: entregadoPor, categoria,
+      id_caja: idCaja, monto, concepto, origen_ingreso: origenIngreso, entregado_por: entregadoPor, categoria, uuid: this.uuid(),
     }));
   }
 
@@ -171,6 +188,13 @@ export class CajeroService {
 
   bovedasDisponibles(): Observable<BovedaInfo[]> {
     return this.unwrap(this.http.get<Envelope<BovedaInfo[]>>(`${this.base}/bovedas-disponibles`));
+  }
+
+  /** Bóvedas ABIERTAS hoy (cualquier agencia) de una moneda, para destino de transferencia. */
+  bovedasAbiertas(idMoneda: number, excluirBoveda?: number): Observable<BovedaInfo[]> {
+    let params = new HttpParams().set('id_moneda', idMoneda.toString());
+    if (excluirBoveda) params = params.set('excluir', excluirBoveda.toString());
+    return this.unwrap(this.http.get<Envelope<BovedaInfo[]>>(`${this.base}/bovedas-abiertas`, { params }));
   }
 
   cuentasBancariasCobro(): Observable<CuentaBancariaCobro[]> {

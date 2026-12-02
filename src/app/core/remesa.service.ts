@@ -22,6 +22,7 @@ export interface DestinatarioInfo {
   tel_dom: string;
   tel_trab: string;
   celular: string;
+  email?: string;
   cuenta: string;
   id_banco_chile?: number | null;
 }

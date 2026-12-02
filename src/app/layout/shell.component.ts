@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
 import { MatSidenavModule, MatSidenav } from '@angular/material/sidenav';
 import { AuthService } from '../core/auth.service';
+import { SessionOverlayComponent } from '../shared/session-overlay.component';
 import { CambioService } from '../core/cambio.service';
 import { BankingService } from '../core/banking.service';
 import { GiroService, ComisionGiroResult } from '../core/giro.service';
@@ -30,8 +31,10 @@ const ROLES_ADMIN = [ROL_OPERADOR, ROL_ADMIN, ROL_RESP_AGENCIA];
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, MatSidenavModule, DecimalPipe, FormsModule],
+  imports: [RouterOutlet, RouterLink, MatSidenavModule, DecimalPipe, FormsModule, SessionOverlayComponent],
   template: `
+    <app-session-overlay />
+
     <mat-sidenav-container class="app">
 
       <mat-sidenav #sidenav
