@@ -106,7 +106,9 @@ const ROLES_ADMIN = [ROL_OPERADOR, ROL_ADMIN, ROL_RESP_AGENCIA];
               </a>
               @if (recargasAbierta) {
                 <div class="sub-nav">
+                  <!-- Recargas realizadas deshabilitado temporalmente desde la UI.
                   <a class="sub-item" data-icon="fact_check" [class.active]="isActive('/recargas') && recargasVista === 'realizadas'" routerLink="/recargas" [queryParams]="{ vista: 'realizadas' }" (click)="onNavClick()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h12"/></svg>Recargas realizadas</a>
+                  -->
                   <a class="sub-item" data-icon="pending_actions" [class.active]="isActive('/recargas') && recargasVista !== 'realizadas'" routerLink="/recargas" [queryParams]="{ vista: 'pendientes' }" (click)="onNavClick()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>Pendientes por procesar</a>
                 </div>
               }

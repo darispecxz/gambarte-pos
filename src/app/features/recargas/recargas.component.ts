@@ -9,7 +9,7 @@ import { RecargasService, RecargaLinea, RecargaPendiente } from '../../core/reca
   template: `
     <section class="recargas">
       <header class="page-header"><div><p class="eyebrow">GESTIÓN DE RECARGAS</p><h1>{{ vistaRealizadas ? 'Recargas realizadas' : 'Pendientes por procesar' }}</h1><p class="subtitle">{{ vistaRealizadas ? 'Consulta las recargas registradas y confirmadas.' : 'Gestiona solicitudes pendientes de pago.' }}</p></div>
-        <div class="header-actions"><button *ngIf="vistaRealizadas && simulated" class="new-button" (click)="abrirRegistroDirecto()" [disabled]="busy"><span aria-hidden="true">＋</span>Nueva recarga</button></div></header>
+        <div class="header-actions"><button *ngIf="recargaCreditoHabilitada && vistaRealizadas && simulated" class="new-button" (click)="abrirRegistroDirecto()" [disabled]="busy"><span aria-hidden="true">＋</span>Nueva recarga</button></div></header>
       <p class="error" *ngIf="error" role="alert">{{error}}</p>
       <p class="notice" *ngIf="notice" role="status">{{notice}}</p>
       <div class="summary" *ngIf="pendientes.length || busy">
@@ -84,6 +84,8 @@ export class RecargasComponent implements OnInit {
   notice = '';
   simulated = false;
   vistaRealizadas = true;
+  // Deshabilita la creación de recargas de crédito desde la UI. Cambiar a true para reactivar.
+  recargaCreditoHabilitada = false;
 
   get lineasDisponibles() { return this.lineas.filter(l => l.id_proveedor === this.selected?.id_proveedor); }
   get montoPendiente() { return this.pendientes.reduce((total, recarga) => total + Number(recarga.monto_bob || 0), 0); }
@@ -95,7 +97,7 @@ export class RecargasComponent implements OnInit {
     this.service.modo().subscribe({ next: result => this.simulated = result.simulated });
     this.route.queryParamMap.subscribe(params => {
       this.vistaRealizadas = params.get('vista') !== 'pendientes';
-      if (params.get('nueva') === '1' && !this.registroDirecto) this.abrirRegistroDirecto();
+      if (this.recargaCreditoHabilitada && params.get('nueva') === '1' && !this.registroDirecto) this.abrirRegistroDirecto();
       this.cargar();
     });
   }
