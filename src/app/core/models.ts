@@ -378,6 +378,12 @@ export interface HistorialDetail {
     importe: number;
     autorizacion: string;
   } | null;
+  documentos?: {
+    pcc06?: boolean;
+    pcc08?: boolean;
+    complemento?: boolean;
+    control?: boolean;
+  };
 }
 
 // --- Movimientos de caja ---

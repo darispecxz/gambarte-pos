@@ -3,7 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { Observable } from 'rxjs';
 import { GiroService, HistorialGiroRecord } from '../../core/giro.service';
+import { UifDocsService } from '../../core/uif-docs.service';
 
 @Component({
   selector: 'app-historial-giro',
@@ -261,6 +263,36 @@ import { GiroService, HistorialGiroRecord } from '../../core/giro.service';
                   </div>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                 </button>
+                @if (selectedGiro.impresionPcc08 === 'S') {
+                  <button class="doc-item" (click)="abrirUifDoc('pcc08')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Formulario PCC-08</span>
+                      <span class="doc-sub">Codigo {{ selectedGiro.codigo }}</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
+                @if (selectedGiro.tieneComplemento && selectedGiro.tieneComplemento > 0) {
+                  <button class="doc-item" (click)="abrirUifDoc('complemento')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Formulario Complemento</span>
+                      <span class="doc-sub">Debida Diligencia</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
+                @if (selectedGiro.usuarioFinancieroId && selectedGiro.usuarioFinancieroId > 0) {
+                  <button class="doc-item" (click)="abrirUifDoc('control')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Resultado de Control</span>
+                      <span class="doc-sub">Listas de control</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
               </div>
             </div>
           </div>
@@ -555,6 +587,7 @@ import { GiroService, HistorialGiroRecord } from '../../core/giro.service';
 })
 export class HistorialGiroComponent implements OnInit {
   private giroSvc = inject(GiroService);
+  private uifDocs = inject(UifDocsService);
   private snack = inject(MatSnackBar);
   private sanitizer = inject(DomSanitizer);
 
@@ -615,6 +648,41 @@ export class HistorialGiroComponent implements OnInit {
 
   verDetalle(g: HistorialGiroRecord): void {
     this.selectedGiro = g;
+  }
+
+  abrirUifDoc(tipo: 'pcc08' | 'complemento' | 'control'): void {
+    if (!this.selectedGiro) return;
+    const id = this.selectedGiro.id;
+    const op = 3; // Giro Nacional
+
+    let obs: Observable<Blob>;
+    if (tipo === 'pcc08') {
+      this.pdfPopupTitulo = 'Formulario PCC-08';
+      obs = this.uifDocs.descargarPcc08Pdf(op, id);
+    } else if (tipo === 'complemento') {
+      this.pdfPopupTitulo = 'Formulario Complemento';
+      obs = this.uifDocs.descargarComplementoPdf(op, id);
+    } else {
+      this.pdfPopupTitulo = 'Resultado de Control';
+      obs = this.uifDocs.descargarControlPdf(op, id);
+    }
+
+    this.pdfPopupLoading = true;
+    this.pdfPopupUrl = null;
+    this.showPdfPopup = true;
+    obs.subscribe({
+      next: (blob) => {
+        if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: () => {
+        this.pdfPopupLoading = false;
+        this.showPdfPopup = false;
+        this.snack.open('Error al descargar el documento', 'OK', { duration: 3000 });
+      },
+    });
   }
 
   abrirPdfPopup(tipo: 'comprobante' | 'factura', id: number): void {

@@ -170,6 +170,9 @@ export interface HistorialGiroRecord {
   formaPagoDesc: string;
   bancoCuenta: string | null;
   bancoNombre: string | null;
+  impresionPcc08?: string;
+  usuarioFinancieroId?: number;
+  tieneComplemento?: number;
 }
 
 @Injectable({ providedIn: 'root' })
