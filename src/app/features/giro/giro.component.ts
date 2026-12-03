@@ -17,6 +17,7 @@ import { AuthService } from '../../core/auth.service';
 import { SearchableSelectComponent } from '../../shared/searchable-select.component';
 import { TelInputComponent } from '../../shared/tel-input.component';
 import { CajeroService } from '../../core/cajero.service';
+import { HermesDocumentDeliveryService } from '../../core/hermes-document-delivery.service';
 import { ClienteInfo, Catalogos, CuentaBancariaCobro, ComplementoData } from '../../core/models';
 import { forkJoin, Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
@@ -24,6 +25,11 @@ import Swal from 'sweetalert2';
 
 type Tab = 'enviar' | 'pagar' | 'devolver';
 type Step = 'cliente' | 'destinatario' | 'operacion' | 'resultado';
+
+function normalizarWhatsappBolivia(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  return /^\d{8}$/.test(digits) ? `591${digits}` : digits;
+}
 
 const OBSERVACIONES_PREDEFINIDAS = [
   'Operaciones cercanas al umbral de reporte (posible estructuración)',
@@ -277,7 +283,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
                     <mat-form-field appearance="outline">
                       <mat-label>Celular</mat-label>
                       <mat-icon matPrefix>smartphone</mat-icon>
-                      <app-tel-input formControlName="celular"></app-tel-input>
+                      <app-tel-input formControlName="celular" [countryIso]="celularCountryIso" (countryIsoChange)="onClienteCountryChange($event)"></app-tel-input>
                       <mat-error>El celular es obligatorio</mat-error>
                     </mat-form-field>
                   </div>
@@ -285,12 +291,12 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
                     <mat-form-field appearance="outline">
                       <mat-label>Tel. Domicilio</mat-label>
                       <mat-icon matPrefix>call</mat-icon>
-                      <app-tel-input formControlName="tel_dom"></app-tel-input>
+                      <app-tel-input formControlName="tel_dom" [countryIso]="telDomCountryIso" (countryIsoChange)="telDomCountryIso = $event"></app-tel-input>
                     </mat-form-field>
                     <mat-form-field appearance="outline">
                       <mat-label>Tel. Trabajo</mat-label>
                       <mat-icon matPrefix>call</mat-icon>
-                      <app-tel-input formControlName="tel_trab"></app-tel-input>
+                      <app-tel-input formControlName="tel_trab" [countryIso]="telTrabCountryIso" (countryIsoChange)="telTrabCountryIso = $event"></app-tel-input>
                     </mat-form-field>
                   }
                   @if (!mismoNro) { <div class="form-break"></div> }
@@ -946,7 +952,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
 
         <!-- STEP 4: RESULTADO -->
         @if (!loading && step === 'resultado' && resultado) {
-          <div class="section-card resultado">
+          <div class="section-card resultado compact-result">
             <div class="resultado-header">
               <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               <div>
@@ -964,6 +970,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
             </div>
             <div class="resultado-actions">
               <button class="btn secondary" (click)="abrirPdfPopup('comprobante')">Comprobante PDF</button>
+              <button class="btn secondary" (click)="enviarComprobanteGiroWhatsApp()">Enviar por WhatsApp</button>
               @if (resultado.factura && resultado.factura.numero_factura) {
                 <button class="btn secondary" (click)="abrirPdfPopup('factura')">Factura PDF</button>
               }
@@ -985,6 +992,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
               <p>Código <strong>{{ pagoGiro.codigo }}</strong></p>
             </div>
             <div class="pago-success-amount"><span>Monto entregado</span><strong>{{ pagoGiro.monto | number:'1.2-2' }} {{ pagoGiro.moneda }}</strong></div>
+            <button mat-stroked-button type="button" (click)="enviarPagoGiroWhatsApp()"><mat-icon>send</mat-icon> Enviar comprobante</button>
             <button mat-flat-button type="button" class="pago-primary-btn" (click)="resetPago()"><mat-icon>add</mat-icon> Pagar otro giro</button>
           </div>
         }
@@ -1559,6 +1567,18 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
     .rg-item span { font-size: 0.7rem; color: var(--text-secondary, #666); text-transform: uppercase; }
     .rg-item strong { font-size: 0.95rem; color: var(--text, #1a1a1a); }
     .resultado-actions { display: flex; gap: 10px; }
+    .compact-result { padding: 18px 22px; }
+    .compact-result .resultado-header { margin-bottom: 12px; }
+    .compact-result .resultado-header svg { width: 34px; height: 34px; }
+    .compact-result .resultado-header h2 { font-size: 1.05rem; }
+    .compact-result .codigo-giro { display: inline-flex; gap: 5px; align-items: center; }
+    .compact-result .codigo-giro strong { font-size: 1rem; color: #f5820a; }
+    .compact-result .resultado-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .compact-result .rg-item { min-height: 48px; padding: 9px 12px; border-radius: 8px; background: var(--hover-bg, #f8fafc); }
+    .compact-result .rg-item span { font-size: 9px; font-weight: 700; color: #8094b3; }
+    .compact-result .rg-item strong { font-size: 13px; line-height: 1.25; }
+    .compact-result .resultado-actions { justify-content: flex-end; padding-top: 10px; border-top: 1px solid var(--border-light, #f1f5f9); }
+    @media (max-width: 720px) { .compact-result { padding: 14px; } .compact-result .resultado-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .compact-result .resultado-actions { flex-wrap: wrap; } }
 
     /* Pago de Giro Nacional */
     .pago-layout { display: grid; gap: 16px; }
@@ -1705,6 +1725,7 @@ export class GiroComponent implements OnInit, OnDestroy {
   private giroSvc = inject(GiroService);
   private cambioSvc = inject(CambioService);
   private cajeroSvc = inject(CajeroService);
+  private hermesDocuments = inject(HermesDocumentDeliveryService);
   private authSvc = inject(AuthService);
   private snack = inject(MatSnackBar);
   private sanitizer = inject(DomSanitizer);
@@ -1764,6 +1785,9 @@ export class GiroComponent implements OnInit, OnDestroy {
   // Slider "Mismo número": activo por defecto, replica el celular en
   // Tel. Domicilio y Tel. Trabajo (y los bloquea mientras está activo).
   mismoNro = true;
+  celularCountryIso = 'bo';
+  telDomCountryIso = 'bo';
+  telTrabCountryIso = 'bo';
   // Equivalente para el destinatario: replica el celular en su Teléfono.
   mismoNroDest = true;
 
@@ -2293,6 +2317,13 @@ export class GiroComponent implements OnInit, OnDestroy {
   private replicarCelular(): void {
     const cel = this.clienteForm.get('celular')!.value ?? '';
     this.clienteForm.patchValue({ tel_dom: cel, tel_trab: cel });
+    this.telDomCountryIso = this.celularCountryIso;
+    this.telTrabCountryIso = this.celularCountryIso;
+  }
+
+  onClienteCountryChange(countryIso: string): void {
+    this.celularCountryIso = countryIso;
+    if (this.mismoNro) this.replicarCelular();
   }
 
   /** Alterna el slider "Mismo número". Al activarlo, copia el celular. */
@@ -2847,6 +2878,57 @@ export class GiroComponent implements OnInit, OnDestroy {
         this.showPdfPopup = false;
         this.snack.open('Error al generar el comprobante de envío', 'Cerrar', { duration: 3000 });
       },
+    });
+  }
+
+  enviarComprobanteGiroWhatsApp(): void {
+    if (!this.resultado) return;
+    const giro = this.resultado;
+    this.solicitarWhatsapp('Enviar comprobante por WhatsApp', this.cliente.celular || '', recipient => {
+      this.hermesDocuments.request({
+        recipient,
+        documentType: 'NATIONAL_TRANSFER_RECEIPT',
+        documentId: String(giro.id_giro),
+        filename: `Comprobante_Giro_Nacional_${giro.codigo}.pdf`,
+        idempotencyKey: `national-transfer:${giro.id_giro}:receipt`,
+        templateVariables: { ciudad_destino: giro.agencia_destino, fecha: giro.fecha },
+      }).subscribe({
+        next: delivery => this.snack.open(`Entrega solicitada: ${delivery.status}`, 'OK', { duration: 4000 }),
+        error: err => this.snack.open(err.error?.message || 'No se pudo solicitar el envío', 'OK', { duration: 5000 }),
+      });
+    });
+  }
+
+  enviarPagoGiroWhatsApp(): void {
+    if (!this.pagoGiro?.id_pago) return;
+    const pago = this.pagoGiro;
+    this.solicitarWhatsapp('Enviar comprobante de pago por WhatsApp', '', recipient => {
+      this.hermesDocuments.request({
+        recipient,
+        documentType: 'NATIONAL_TRANSFER_PAYMENT_RECEIPT',
+        documentId: String(pago.id_pago),
+        filename: `Pago_Giro_Nacional_${pago.codigo}.pdf`,
+        idempotencyKey: `national-transfer-payment:${pago.id_pago}:receipt`,
+        templateVariables: { pais_origen: 'Bolivia', fecha: pago.fecha_pago },
+      }).subscribe({
+        next: delivery => this.snack.open(`Entrega solicitada: ${delivery.status}`, 'OK', { duration: 4000 }),
+        error: err => this.snack.open(err.error?.message || 'No se pudo solicitar el envío', 'OK', { duration: 5000 }),
+      });
+    });
+  }
+
+  private solicitarWhatsapp(title: string, initialValue: string, send: (recipient: string) => void): void {
+    Swal.fire({
+      title,
+      input: 'tel',
+      inputLabel: 'Número con código de país',
+      inputValue: initialValue,
+      inputPlaceholder: '59170000001',
+      showCancelButton: true,
+      confirmButtonText: 'Confirmar envío',
+      inputValidator: value => /^\+?[1-9]\d{7,14}$/.test(value || '') ? undefined : 'Ingresa un número válido con código de país',
+    }).then(result => {
+      if (result.isConfirmed) send(normalizarWhatsappBolivia(result.value));
     });
   }
 

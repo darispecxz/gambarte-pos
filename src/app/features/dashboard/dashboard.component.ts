@@ -84,7 +84,8 @@ export class DashboardComponent {
     { title: 'Ingresos / Egresos de Caja', description: 'Registrar movimiento de caja', iconPath: '/assets/iconos_servicios_pos/ingresos_egresos_dinero.png', route: '/egresos-ingresos', accent: '#16a34a' },
     { title: 'Enviar giro internacional', description: 'Enviar dinero al exterior', iconPath: '/assets/iconos_servicios_pos/remesa.png', route: '/remesa', accent: '#7c3aed' },
     { title: 'Enviar giro nacional', description: 'Giros dentro de Bolivia', iconPath: '/assets/iconos_servicios_pos/giro_nacional.png', route: '/giro', queryParams: { tab: 'enviar' }, accent: '#db2777' },
-    { title: 'Recargar de Crédito', description: 'Registrar y pagar una recarga de crédito', iconPath: '/assets/iconos_servicios_pos/nueva_recarga.png', route: '/recargas', queryParams: { vista: 'realizadas', nueva: '1' }, accent: '#0f766e' },
+    // Funcionalidad de recarga de crédito deshabilitada temporalmente desde la UI.
+    // { title: 'Recargar de Crédito', description: 'Registrar y pagar una recarga de crédito', iconPath: '/assets/iconos_servicios_pos/nueva_recarga.png', route: '/recargas', queryParams: { vista: 'realizadas', nueva: '1' }, accent: '#0f766e' },
     { title: 'Pago de Servicios', description: 'Pr\u00f3ximamente', iconPath: '/assets/iconos_servicios_pos/pago_servicios.png', route: '', accent: '#f97316', disabled: true },
   ];
 
