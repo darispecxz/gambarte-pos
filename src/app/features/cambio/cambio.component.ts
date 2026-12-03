@@ -10,6 +10,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CambioService } from '../../core/cambio.service';
 import { CajeroService } from '../../core/cajero.service';
+import { UifDocsService } from '../../core/uif-docs.service';
 import { HermesDocumentDeliveryService } from '../../core/hermes-document-delivery.service';
 import { FormaPagoCobro } from '../../core/remesa.service';
 import { SearchableSelectComponent } from '../../shared/searchable-select.component';
@@ -19,7 +20,7 @@ import {
   CambioResponse, OperacionCambioInput, UifCheckResponse, Pcc06Data,
   ComplementoData, CuentaBancariaCobro, UifAlerta, UifSenal,
 } from '../../core/models';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 import Swal from 'sweetalert2';
 
 type Mode = 'select' | 'cliente' | 'operacion' | 'resultado';
@@ -1063,6 +1064,24 @@ const OBSERVACIONES_PREDEFINIDAS = [
               </button>
               <button class="btn-secondary whatsapp-btn" (click)="enviarFacturaWhatsApp()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 9.6 9.6 0 0 1-4.5-1.2L3 20l1.3-4.7A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.2 8.5c.2-.5.4-.5.7-.5h.4c.1 0 .3 0 .4.3l.8 1.8c.1.2.1.4 0 .6l-.5.6c-.1.1-.2.3-.1.5.5.9 1.2 1.6 2.1 2.1.2.1.3 0 .5-.1l.6-.7c.2-.2.4-.2.6-.1l1.8.8c.3.1.3.3.3.4v.4c0 .3-.1.5-.5.7-.4.2-1.2.4-2.7-.3-1-.5-2.1-1.4-2.9-2.4-.6-.8-1.2-2-.9-2.9z"/></svg> Enviar por WhatsApp</button>
             }
+            @if (resultado.impresion_pcc06 === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('pcc06')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Formulario PCC-06
+              </button>
+            }
+            @if (resultado.imprimir_formulario === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('complemento')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Formulario Complemento
+              </button>
+            }
+            @if (resultado.imprimir_resultado_control === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('control')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Resultado Control
+              </button>
+            }
             <button class="btn-outline" (click)="nuevaOperacionMismoCliente()">
               Mismo Cliente
             </button>
@@ -1644,6 +1663,7 @@ const OBSERVACIONES_PREDEFINIDAS = [
 export class CambioComponent implements OnInit {
   private cambioSvc = inject(CambioService);
   private cajeroSvc = inject(CajeroService);
+  private uifDocs = inject(UifDocsService);
   private hermesDocuments = inject(HermesDocumentDeliveryService);
   private snack = inject(MatSnackBar);
   private sanitizer = inject(DomSanitizer);
@@ -2650,6 +2670,39 @@ export class CambioComponent implements OnInit {
       },
       error: () => {
         this.snack.open('Error al descargar factura PDF', 'OK', { duration: 3000 });
+        this.showPdfPopup = false;
+        this.pdfPopupLoading = false;
+      },
+    });
+  }
+
+  abrirUifDoc(tipo: 'pcc06' | 'complemento' | 'control'): void {
+    if (!this.resultado) return;
+    this.pdfPopupLoading = true;
+    this.showPdfPopup = true;
+    const id = this.resultado.id_cambio;
+    const op = this.resultado.id_operacion;
+
+    let obs: Observable<Blob>;
+    if (tipo === 'pcc06') {
+      this.pdfPopupTitulo = 'Formulario PCC-06';
+      obs = this.uifDocs.descargarPcc06Pdf(id);
+    } else if (tipo === 'complemento') {
+      this.pdfPopupTitulo = 'Formulario Complemento';
+      obs = this.uifDocs.descargarComplementoPdf(op, id);
+    } else {
+      this.pdfPopupTitulo = 'Resultado Listas de Control';
+      obs = this.uifDocs.descargarControlPdf(op, id);
+    }
+
+    obs.subscribe({
+      next: (blob) => {
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: () => {
+        this.snack.open('Error al generar el documento PDF', 'OK', { duration: 3000 });
         this.showPdfPopup = false;
         this.pdfPopupLoading = false;
       },

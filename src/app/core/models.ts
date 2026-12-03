@@ -195,6 +195,8 @@ export interface CambioResponse {
   cliente_nombre: string;
   cliente_documento: string;
   impresion_pcc06: string;
+  imprimir_formulario?: string;
+  imprimir_resultado_control?: string;
   factura: FacturaInfo;
 }
 

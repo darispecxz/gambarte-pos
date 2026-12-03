@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { CambioService } from '../../core/cambio.service';
+import { UifDocsService } from '../../core/uif-docs.service';
 import { GiroService, AgenciaDestino, DestinatarioGiro, ComisionGiroResult, GiroResponse, GiroBusqueda, UifGiroResponse, EntidadFinanciera } from '../../core/giro.service';
 import { AuthService } from '../../core/auth.service';
 import { SearchableSelectComponent } from '../../shared/searchable-select.component';
@@ -19,7 +20,7 @@ import { TelInputComponent } from '../../shared/tel-input.component';
 import { CajeroService } from '../../core/cajero.service';
 import { HermesDocumentDeliveryService } from '../../core/hermes-document-delivery.service';
 import { ClienteInfo, Catalogos, CuentaBancariaCobro, ComplementoData } from '../../core/models';
-import { forkJoin, Subject, Subscription } from 'rxjs';
+import { forkJoin, Subject, Subscription, Observable } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import Swal from 'sweetalert2';
 
@@ -974,6 +975,15 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
               @if (resultado.factura && resultado.factura.numero_factura) {
                 <button class="btn secondary" (click)="abrirPdfPopup('factura')">Factura PDF</button>
               }
+              @if (resultado.impresion_pcc08 === 'S') {
+                <button class="btn secondary" (click)="abrirUifDoc('pcc08')">Formulario PCC-08</button>
+              }
+              @if (resultado.imprimir_formulario === 'S') {
+                <button class="btn secondary" (click)="abrirUifDoc('complemento')">Formulario Complemento</button>
+              }
+              @if (resultado.imprimir_resultado_control === 'S') {
+                <button class="btn secondary" (click)="abrirUifDoc('control')">Resultado Control</button>
+              }
               <button class="btn primary" (click)="nuevoGiro()">Nuevo Giro</button>
             </div>
           </div>
@@ -1724,6 +1734,7 @@ export class GiroComponent implements OnInit, OnDestroy {
   readonly requiredValueErrorStateMatcher = new RequiredValueErrorStateMatcher();
   private giroSvc = inject(GiroService);
   private cambioSvc = inject(CambioService);
+  private uifDocs = inject(UifDocsService);
   private cajeroSvc = inject(CajeroService);
   private hermesDocuments = inject(HermesDocumentDeliveryService);
   private authSvc = inject(AuthService);
@@ -2954,6 +2965,41 @@ export class GiroComponent implements OnInit, OnDestroy {
         this.pdfPopupLoading = false;
         this.showPdfPopup = false;
         this.snack.open(`Error al generar PDF`, 'Cerrar', { duration: 3000 });
+      },
+    });
+  }
+
+  abrirUifDoc(tipo: 'pcc08' | 'complemento' | 'control'): void {
+    if (!this.resultado) return;
+    this.pdfPopupLoading = true;
+    this.pdfPopupUrl = null;
+    this.showPdfPopup = true;
+    const op = this.resultado.id_operacion ?? 3;
+    const id = this.resultado.id_giro;
+
+    let obs: Observable<Blob>;
+    if (tipo === 'pcc08') {
+      this.pdfPopupTitulo = 'Formulario PCC-08';
+      obs = this.uifDocs.descargarPcc08Pdf(op, id);
+    } else if (tipo === 'complemento') {
+      this.pdfPopupTitulo = 'Formulario Complemento';
+      obs = this.uifDocs.descargarComplementoPdf(op, id);
+    } else {
+      this.pdfPopupTitulo = 'Resultado Listas de Control';
+      obs = this.uifDocs.descargarControlPdf(op, id);
+    }
+
+    obs.subscribe({
+      next: (blob) => {
+        if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: () => {
+        this.pdfPopupLoading = false;
+        this.showPdfPopup = false;
+        this.snack.open('Error al generar el documento PDF', 'Cerrar', { duration: 3000 });
       },
     });
   }

@@ -64,6 +64,10 @@ export interface UifGiroResponse {
 
 export interface GiroResponse {
   id_giro: number;
+  id_operacion?: number;
+  impresion_pcc08?: string;
+  imprimir_formulario?: string;
+  imprimir_resultado_control?: string;
   codigo: number;
   correlativo_agencia: number;
   correlativo_destino: number;

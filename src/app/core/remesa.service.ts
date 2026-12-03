@@ -62,6 +62,9 @@ export interface RemesaResponse {
   codigo: number;
   correlativo: number;
   id_operacion: number;
+  impresion_pcc08?: string;
+  imprimir_formulario?: string;
+  imprimir_resultado_control?: string;
   moneda_enviada: string;
   moneda_enviada_abr: string;
   moneda_recibida_abr: string;

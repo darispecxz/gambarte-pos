@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { CambioService } from '../../core/cambio.service';
+import { UifDocsService } from '../../core/uif-docs.service';
 import { RemesaService, DestinoInfo, DestinatarioInfo, ComisionResult, RemesaResponse, ComisionPreferencial, UifRemesaResponse, CompraUsdResult, BancoChile, FormaPagoChile, FormaPagoCobro, MetodoPago } from '../../core/remesa.service';
 import { AuthService } from '../../core/auth.service';
 import { SearchableSelectComponent } from '../../shared/searchable-select.component';
@@ -19,7 +20,7 @@ import { TelInputComponent } from '../../shared/tel-input.component';
 import { CajeroService } from '../../core/cajero.service';
 import { HermesDocumentDeliveryService } from '../../core/hermes-document-delivery.service';
 import { ClienteInfo, Catalogos, CuentaBancariaCobro, ComplementoData } from '../../core/models';
-import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { forkJoin, of, Subject, Subscription, Observable } from 'rxjs';
 import { catchError, debounceTime } from 'rxjs/operators';
 import Swal from 'sweetalert2';
 
@@ -1257,6 +1258,24 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 9.6 9.6 0 0 1-4.5-1.2L3 20l1.3-4.7A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.2 8.5c.2-.5.4-.5.7-.5h.4c.1 0 .3 0 .4.3l.8 1.8c.1.2.1.4 0 .6l-.5.6c-.1.1-.2.3-.1.5.5.9 1.2 1.6 2.1 2.1.2.1.3 0 .5-.1l.6-.7c.2-.2.4-.2.6-.1l1.8.8c.3.1.3.3.3.4v.4c0 .3-.1.5-.5.7-.4.2-1.2.4-2.7-.3-1-.5-2.1-1.4-2.9-2.4-.6-.8-1.2-2-.9-2.9z"/></svg>
               Enviar por WhatsApp
             </button>
+            @if (resultado.impresion_pcc08 === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('pcc08')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Formulario PCC-08
+              </button>
+            }
+            @if (resultado.imprimir_formulario === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('complemento')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Formulario Complemento
+              </button>
+            }
+            @if (resultado.imprimir_resultado_control === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('control')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Resultado Control
+              </button>
+            }
             <button class="btn-primary" (click)="nuevaRemesa()">Nueva Remesa</button>
           </div>
         </div>
@@ -1945,6 +1964,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
   @ViewChildren(NgModel) private ngModelControls!: QueryList<NgModel>;
   private remesaSvc = inject(RemesaService);
   private cambioSvc = inject(CambioService);
+  private uifDocs = inject(UifDocsService);
   private cajeroSvc = inject(CajeroService);
   private hermesDocuments = inject(HermesDocumentDeliveryService);
   private sanitizer = inject(DomSanitizer);
@@ -2989,6 +3009,41 @@ export class RemesaComponent implements OnInit, OnDestroy {
         this.pdfPopupLoading = false;
         this.showPdfPopup = false;
         this.snack.open(`Error al generar ${tipo === 'comprobante' ? 'el comprobante' : 'la factura'} PDF`, 'Cerrar', { duration: 3000 });
+      },
+    });
+  }
+
+  abrirUifDoc(tipo: 'pcc08' | 'complemento' | 'control'): void {
+    if (!this.resultado) return;
+    this.pdfPopupLoading = true;
+    this.pdfPopupUrl = null;
+    this.showPdfPopup = true;
+    const op = this.resultado.id_operacion;
+    const id = this.resultado.id_remesa;
+
+    let obs: Observable<Blob>;
+    if (tipo === 'pcc08') {
+      this.pdfPopupTitulo = 'Formulario PCC-08';
+      obs = this.uifDocs.descargarPcc08Pdf(op, id);
+    } else if (tipo === 'complemento') {
+      this.pdfPopupTitulo = 'Formulario Complemento';
+      obs = this.uifDocs.descargarComplementoPdf(op, id);
+    } else {
+      this.pdfPopupTitulo = 'Resultado Listas de Control';
+      obs = this.uifDocs.descargarControlPdf(op, id);
+    }
+
+    obs.subscribe({
+      next: (blob) => {
+        if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: () => {
+        this.pdfPopupLoading = false;
+        this.showPdfPopup = false;
+        this.snack.open('Error al generar el documento PDF', 'Cerrar', { duration: 3000 });
       },
     });
   }
