@@ -165,13 +165,15 @@ export interface EstadoSiat {
 }
 
 export interface FacturaInfo {
-  cuf: string;
-  numero_factura: number;
-  tipo_emision: number;
+  cuf?: string;
+  numero_factura?: number | null;
+  tipo_emision?: number;
   estado: string;
-  monto_total: number;
-  fecha_emision: string;
-  nit_emisor: string;
+  monto_total?: number;
+  fecha_emision?: string;
+  nit_emisor?: string;
+  pendiente?: boolean;
+  mensaje?: string;
 }
 
 export interface CambioResponse {
@@ -193,6 +195,8 @@ export interface CambioResponse {
   cliente_nombre: string;
   cliente_documento: string;
   impresion_pcc06: string;
+  imprimir_formulario?: string;
+  imprimir_resultado_control?: string;
   factura: FacturaInfo;
 }
 
@@ -374,6 +378,12 @@ export interface HistorialDetail {
     importe: number;
     autorizacion: string;
   } | null;
+  documentos?: {
+    pcc06?: boolean;
+    pcc08?: boolean;
+    complemento?: boolean;
+    control?: boolean;
+  };
 }
 
 // --- Movimientos de caja ---

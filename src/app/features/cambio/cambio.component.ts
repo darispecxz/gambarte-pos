@@ -10,6 +10,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CambioService } from '../../core/cambio.service';
 import { CajeroService } from '../../core/cajero.service';
+import { UifDocsService } from '../../core/uif-docs.service';
+import { HermesDocumentDeliveryService } from '../../core/hermes-document-delivery.service';
 import { FormaPagoCobro } from '../../core/remesa.service';
 import { SearchableSelectComponent } from '../../shared/searchable-select.component';
 import { TelInputComponent } from '../../shared/tel-input.component';
@@ -18,10 +20,15 @@ import {
   CambioResponse, OperacionCambioInput, UifCheckResponse, Pcc06Data,
   ComplementoData, CuentaBancariaCobro, UifAlerta, UifSenal,
 } from '../../core/models';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 import Swal from 'sweetalert2';
 
 type Mode = 'select' | 'cliente' | 'operacion' | 'resultado';
+
+function normalizarWhatsappBolivia(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  return /^\d{8}$/.test(digits) ? `591${digits}` : digits;
+}
 
 const OBSERVACIONES_PREDEFINIDAS = [
   'Operaciones cercanas al umbral de reporte (posible estructuración)',
@@ -124,6 +131,7 @@ const OBSERVACIONES_PREDEFINIDAS = [
                 <mat-label>Expedición</mat-label>
                 <mat-icon matPrefix>place</mat-icon>
                 <mat-select [(ngModel)]="clienteDoc.expedicion" (selectionChange)="buscarCliente()">
+                  <mat-option value="-1" disabled>Seleccione</mat-option>
                   @for (e of cat.expediciones; track e['id_expedicion']) {
                     <mat-option [value]="e['id_expedicion'] + ''">{{ e['descripcion'] }}</mat-option>
                   }
@@ -300,7 +308,7 @@ const OBSERVACIONES_PREDEFINIDAS = [
                   <mat-form-field appearance="outline">
                     <mat-label>Celular</mat-label>
                     <mat-icon matPrefix>smartphone</mat-icon>
-                    <app-tel-input formControlName="celular"></app-tel-input>
+                    <app-tel-input formControlName="celular" [countryIso]="celularCountryIso" (countryIsoChange)="onClienteCountryChange($event)"></app-tel-input>
                     <mat-error>El celular es obligatorio</mat-error>
                   </mat-form-field>
                 </div>
@@ -308,12 +316,12 @@ const OBSERVACIONES_PREDEFINIDAS = [
                   <mat-form-field appearance="outline">
                     <mat-label>Tel. Domicilio</mat-label>
                     <mat-icon matPrefix>call</mat-icon>
-                    <app-tel-input formControlName="tel_dom"></app-tel-input>
+                    <app-tel-input formControlName="tel_dom" [countryIso]="telDomCountryIso" (countryIsoChange)="telDomCountryIso = $event"></app-tel-input>
                   </mat-form-field>
                   <mat-form-field appearance="outline">
                     <mat-label>Tel. Trabajo</mat-label>
                     <mat-icon matPrefix>call</mat-icon>
-                    <app-tel-input formControlName="tel_trab"></app-tel-input>
+                    <app-tel-input formControlName="tel_trab" [countryIso]="telTrabCountryIso" (countryIsoChange)="telTrabCountryIso = $event"></app-tel-input>
                   </mat-form-field>
                 }
                 <mat-form-field appearance="outline">
@@ -966,7 +974,7 @@ const OBSERVACIONES_PREDEFINIDAS = [
 
       <!-- ===== RESULT / RECEIPT ===== -->
       @if (mode === 'resultado' && resultado) {
-        <div class="section-card result-card">
+        <div class="section-card result-card compact-result">
           <div class="result-icon no-print">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </div>
@@ -1027,32 +1035,51 @@ const OBSERVACIONES_PREDEFINIDAS = [
               <div class="result-grid">
                 <div class="result-item">
                   <span class="result-label">Nro. Factura</span>
-                  <span class="result-value">{{ resultado.factura.numero_factura }}</span>
+                  <span class="result-value">{{ resultado.factura.numero_factura || 'Pendiente de emisión' }}</span>
                 </div>
                 <div class="result-item">
                   <span class="result-label">NIT Emisor</span>
-                  <span class="result-value">{{ resultado.factura.nit_emisor }}</span>
+                  <span class="result-value">{{ resultado.factura.nit_emisor || '—' }}</span>
                 </div>
                 <div class="result-item full-width">
                   <span class="result-label">CUF</span>
-                  <span class="result-value cuf">{{ resultado.factura.cuf }}</span>
+                  <span class="result-value cuf">{{ resultado.factura.cuf || 'Se asignará al emitir la factura' }}</span>
                 </div>
                 <div class="result-item">
                   <span class="result-label">Estado</span>
-                  <span class="result-value" [class.contingencia]="resultado.factura.estado === 'CONTINGENCIA'">{{ resultado.factura.estado }}</span>
+                  <span class="result-value" [class.contingencia]="resultado.factura.pendiente">{{ resultado.factura.estado }}</span>
                 </div>
                 <div class="result-item">
                   <span class="result-label">Total Facturado</span>
-                  <span class="result-value">{{ resultado.factura.monto_total | number:'1.2-2' }}</span>
+                  <span class="result-value">{{ resultado.factura.monto_total == null ? '—' : (resultado.factura.monto_total | number:'1.2-2') }}</span>
                 </div>
               </div>
             </div>
           }
           <div class="form-actions no-print">
-            @if (resultado.factura) {
+            @if (resultado.factura && !resultado.factura.pendiente) {
               <button class="btn-secondary" (click)="abrirPdfPopup('factura')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                 Imprimir Factura
+              </button>
+              <button class="btn-secondary whatsapp-btn" (click)="enviarFacturaWhatsApp()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 9.6 9.6 0 0 1-4.5-1.2L3 20l1.3-4.7A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.2 8.5c.2-.5.4-.5.7-.5h.4c.1 0 .3 0 .4.3l.8 1.8c.1.2.1.4 0 .6l-.5.6c-.1.1-.2.3-.1.5.5.9 1.2 1.6 2.1 2.1.2.1.3 0 .5-.1l.6-.7c.2-.2.4-.2.6-.1l1.8.8c.3.1.3.3.3.4v.4c0 .3-.1.5-.5.7-.4.2-1.2.4-2.7-.3-1-.5-2.1-1.4-2.9-2.4-.6-.8-1.2-2-.9-2.9z"/></svg> Enviar por WhatsApp</button>
+            }
+            @if (resultado.impresion_pcc06 === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('pcc06')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Formulario PCC-06
+              </button>
+            }
+            @if (resultado.imprimir_formulario === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('complemento')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Formulario Complemento
+              </button>
+            }
+            @if (resultado.imprimir_resultado_control === 'S') {
+              <button class="btn-secondary" (click)="abrirUifDoc('control')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Resultado Control
               </button>
             }
             <button class="btn-outline" (click)="nuevaOperacionMismoCliente()">
@@ -1533,6 +1560,26 @@ const OBSERVACIONES_PREDEFINIDAS = [
       font-size: 13px; font-weight: 700; color: var(--text-primary, #14213d); text-transform: uppercase;
       letter-spacing: .05em; margin-bottom: 12px;
     }
+    .compact-result { padding: 18px 22px; }
+    .compact-result .result-icon { float: left; margin: 0 10px 0 0; line-height: 0; }
+    .compact-result .result-icon svg { width: 34px; height: 34px; }
+    .compact-result .result-title { min-height: 34px; display: flex; align-items: center; text-align: left; margin: 0 0 12px; font-size: 18px; }
+    .compact-result .result-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; clear: both; }
+    .compact-result .result-item { min-height: 50px; padding: 9px 12px; border-radius: 8px; }
+    .compact-result .result-label { margin-bottom: 2px; font-size: 9px; }
+    .compact-result .result-value { font-size: 13px; line-height: 1.25; }
+    .compact-result .result-value.big { font-size: 18px; }
+    .compact-result .result-value.sm { font-size: 12px; }
+    .compact-result .factura-section { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 8px; }
+    .compact-result .factura-header { margin: 0; white-space: nowrap; font-size: 10px; }
+    .compact-result .factura-section .result-grid { flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+    .compact-result .factura-section .result-item { min-height: 0; padding: 7px 10px; }
+    .compact-result .factura-section .full-width { display: none; }
+    .compact-result .form-actions { margin-top: 10px; padding-top: 10px; }
+    .whatsapp-btn { display: inline-flex; align-items: center; gap: 6px; background: #25d366 !important; border-color: #25d366 !important; color: #fff !important; font-weight: 700; }
+    .whatsapp-btn:hover { background: #1fae55 !important; border-color: #1fae55 !important; }
+    @media (max-width: 1100px) { .compact-result .result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .compact-result { padding: 14px; } .compact-result .result-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .compact-result .factura-section { display: block; } .compact-result .factura-header { margin-bottom: 7px; } .compact-result .form-actions { flex-wrap: wrap; } }
 
     /* ===== RECEIPT PRINT ===== */
     .receipt-header, .receipt-footer, .print-only { display: none; }
@@ -1616,6 +1663,8 @@ const OBSERVACIONES_PREDEFINIDAS = [
 export class CambioComponent implements OnInit {
   private cambioSvc = inject(CambioService);
   private cajeroSvc = inject(CajeroService);
+  private uifDocs = inject(UifDocsService);
+  private hermesDocuments = inject(HermesDocumentDeliveryService);
   private snack = inject(MatSnackBar);
   private sanitizer = inject(DomSanitizer);
   private route = inject(ActivatedRoute);
@@ -1676,13 +1725,17 @@ export class CambioComponent implements OnInit {
     return this.operacionUuid;
   }
 
-  clienteDoc = { tipoDoc: '1', documento: '', expedicion: '0' };
+  // -1 significa "Seleccione"; 0 es una expedición válida: "NO APLICA".
+  clienteDoc = { tipoDoc: '1', documento: '', expedicion: '-1' };
   cliente: ClienteInfo = this.emptyCliente();
   clienteEncontrado: boolean | null = null;
   buscandoCliente = false;
   showClienteForm = false;
   // Slider "Mismo número": replica el celular en Tel. Domicilio y Tel. Trabajo.
   mismoNro = true;
+  celularCountryIso = 'bo';
+  telDomCountryIso = 'bo';
+  telTrabCountryIso = 'bo';
 
   /** Formulario reactivo del cliente; espeja a `cliente` (patrón puente). */
   clienteForm = this.fb.group({
@@ -1907,7 +1960,7 @@ export class CambioComponent implements OnInit {
     if (this.isExtranjero) {
       if (+this.cliente.id_pais <= 0) f.push('País');
     } else {
-      if (this.esCedula && +this.clienteDoc.expedicion === 0) f.push('Expedición');
+      if (this.esCedula && +this.clienteDoc.expedicion < 0) f.push('Expedición');
       if (!this.cliente.domicilio?.trim()) f.push('Domicilio');
       if (+this.cliente.id_actividad_economica <= 0) f.push('Actividad Económica');
       if (+this.cliente.id_ciudad <= 0) f.push('Ciudad');
@@ -2113,7 +2166,9 @@ export class CambioComponent implements OnInit {
   buscarCliente(): void {
     const doc = this.clienteDoc.documento.trim();
     const exp = +this.clienteDoc.expedicion;
-    if (!doc || !exp) return;
+    // 0 corresponde a "NO APLICA" y debe consultar igual. Sólo -1 es el
+    // placeholder "Seleccione".
+    if (!doc || exp < 0) return;
 
     this.buscandoCliente = true;
     this.cambioSvc.buscarCliente(doc, +this.clienteDoc.tipoDoc, exp).subscribe({
@@ -2121,6 +2176,7 @@ export class CambioComponent implements OnInit {
         this.buscandoCliente = false;
         if (found) {
           this.cliente = { ...found };
+          this.clienteDoc.expedicion = String(found.id_expedicion ?? exp);
           this.clienteEncontrado = true;
           this.showNitField = !!(found.nit && found.nit !== '0' && found.nit.trim());
           this.showClienteForm = false;
@@ -2141,12 +2197,12 @@ export class CambioComponent implements OnInit {
         // Mostrar los obligatorios en rojo al entrar al formulario.
         this.clienteForm.markAllAsTouched();
       },
-      error: () => {
+      error: (err) => {
         this.buscandoCliente = false;
         Swal.fire({
           icon: 'warning',
           title: 'No se pudo buscar el cliente',
-          text: 'Ocurrió un error al buscar el cliente.',
+          text: err?.message || 'Ocurrió un error al buscar el cliente.',
           confirmButtonColor: '#F58634',
         });
       },
@@ -2164,6 +2220,13 @@ export class CambioComponent implements OnInit {
   private replicarCelular(): void {
     const cel = this.clienteForm.get('celular')!.value ?? '';
     this.clienteForm.patchValue({ tel_dom: cel, tel_trab: cel });
+    this.telDomCountryIso = this.celularCountryIso;
+    this.telTrabCountryIso = this.celularCountryIso;
+  }
+
+  onClienteCountryChange(countryIso: string): void {
+    this.celularCountryIso = countryIso;
+    if (this.mismoNro) this.replicarCelular();
   }
 
   toggleMismoNro(): void {
@@ -2613,6 +2676,51 @@ export class CambioComponent implements OnInit {
     });
   }
 
+  abrirUifDoc(tipo: 'pcc06' | 'complemento' | 'control'): void {
+    if (!this.resultado) return;
+    this.pdfPopupLoading = true;
+    this.showPdfPopup = true;
+    const id = this.resultado.id_cambio;
+    const op = this.resultado.id_operacion;
+
+    let obs: Observable<Blob>;
+    if (tipo === 'pcc06') {
+      this.pdfPopupTitulo = 'Formulario PCC-06';
+      obs = this.uifDocs.descargarPcc06Pdf(id);
+    } else if (tipo === 'complemento') {
+      this.pdfPopupTitulo = 'Formulario Complemento';
+      obs = this.uifDocs.descargarComplementoPdf(op, id);
+    } else {
+      this.pdfPopupTitulo = 'Resultado Listas de Control';
+      obs = this.uifDocs.descargarControlPdf(op, id);
+    }
+
+    obs.subscribe({
+      next: (blob) => {
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: () => {
+        this.snack.open('Error al generar el documento PDF', 'OK', { duration: 3000 });
+        this.showPdfPopup = false;
+        this.pdfPopupLoading = false;
+      },
+    });
+  }
+
+  enviarFacturaWhatsApp(): void {
+    if (!this.resultado?.id_cambio) return;
+    Swal.fire({ title: 'Enviar factura por WhatsApp', input: 'tel', inputLabel: 'Número con código de país', inputPlaceholder: '59170000001', showCancelButton: true, confirmButtonText: 'Confirmar envío', inputValidator: value => /^\+?[1-9]\d{7,14}$/.test(value || '') ? undefined : 'Ingresa un número válido con código de país' }).then(result => {
+      if (!result.isConfirmed) return;
+      const id = this.resultado!.id_cambio;
+      this.hermesDocuments.request({ recipient: normalizarWhatsappBolivia(result.value), documentType: 'CHANGE_INVOICE', documentId: String(id), filename: `Factura_Cambio_${id}.pdf`, idempotencyKey: `change:${id}:invoice` }).subscribe({
+        next: delivery => this.snack.open(`Entrega solicitada: ${delivery.status}`, 'OK', { duration: 4000 }),
+        error: err => this.snack.open(err.error?.message || 'No se pudo solicitar el envío', 'OK', { duration: 5000 }),
+      });
+    });
+  }
+
   abrirPdfPopupPorId(id: number): void {
     this.pdfPopupLoading = true;
     this.showPdfPopup = true;
@@ -2657,7 +2765,7 @@ export class CambioComponent implements OnInit {
   private resetAll(): void {
     this.idOperacion = 0;
     this.operacionUuid = null;
-    this.clienteDoc = { tipoDoc: '1', documento: '', expedicion: '0' };
+    this.clienteDoc = { tipoDoc: '1', documento: '', expedicion: '-1' };
     this.cliente = this.emptyCliente();
     this.clienteEncontrado = null;
     this.buscandoCliente = false;

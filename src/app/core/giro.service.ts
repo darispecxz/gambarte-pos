@@ -64,6 +64,10 @@ export interface UifGiroResponse {
 
 export interface GiroResponse {
   id_giro: number;
+  id_operacion?: number;
+  impresion_pcc08?: string;
+  imprimir_formulario?: string;
+  imprimir_resultado_control?: string;
   codigo: number;
   correlativo_agencia: number;
   correlativo_destino: number;
@@ -166,6 +170,9 @@ export interface HistorialGiroRecord {
   formaPagoDesc: string;
   bancoCuenta: string | null;
   bancoNombre: string | null;
+  impresionPcc08?: string;
+  usuarioFinancieroId?: number;
+  tieneComplemento?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -237,7 +244,7 @@ export class GiroService {
     codigo: number;
     destinatario_doc: any;
     uuid: string;
-  }): Observable<{ id_giro: number; codigo: number; monto: number; fecha_pago: string }> {
+  }): Observable<{ id_giro: number; id_pago: number; codigo: number; monto: number; moneda: string; fecha_pago: string }> {
     return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/pagar-giro`, body));
   }
 
@@ -271,6 +278,10 @@ export class GiroService {
 
   descargarComprobantePdf(id: number): Observable<Blob> {
     return this.http.get(`${this.base}/comprobante-giro-pdf/${id}`, { responseType: 'blob' });
+  }
+
+  descargarComprobantePagoPdf(id: number): Observable<Blob> {
+    return this.http.get(`${this.base}/comprobante-pago-giro-pdf/${id}`, { responseType: 'blob' });
   }
 
   descargarFacturaPdf(id: number): Observable<Blob> {

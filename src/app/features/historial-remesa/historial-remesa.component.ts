@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { Observable } from 'rxjs';
 import { RemesaService, HistorialRemesaRecord, CotizacionRemesaRecord } from '../../core/remesa.service';
+import { UifDocsService } from '../../core/uif-docs.service';
 
 @Component({
   selector: 'app-historial-remesa',
@@ -412,6 +414,36 @@ import { RemesaService, HistorialRemesaRecord, CotizacionRemesaRecord } from '..
                   </div>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                 </button>
+                @if (comprobante.impresion_pcc08 === 'S') {
+                  <button class="doc-item" (click)="abrirUifDoc('pcc08')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Formulario PCC-08</span>
+                      <span class="doc-sub">Codigo {{ comprobante.codigo }}</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
+                @if (comprobante.tiene_complemento > 0) {
+                  <button class="doc-item" (click)="abrirUifDoc('complemento')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Formulario Complemento</span>
+                      <span class="doc-sub">Debida Diligencia</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
+                @if (comprobante.tiene_complemento > 0) {
+                  <button class="doc-item" (click)="abrirUifDoc('control')">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Resultado de Control</span>
+                      <span class="doc-sub">Listas de control</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
               </div>
             </div>
           </div>
@@ -781,6 +813,7 @@ import { RemesaService, HistorialRemesaRecord, CotizacionRemesaRecord } from '..
 })
 export class HistorialRemesaComponent implements OnInit {
   private remesaSvc = inject(RemesaService);
+  private uifDocs = inject(UifDocsService);
   private snack = inject(MatSnackBar);
 
   tab: 'remesas' | 'cotizaciones' = 'remesas';
@@ -881,6 +914,41 @@ export class HistorialRemesaComponent implements OnInit {
     this.remesaSvc.comprobanteRemesa(id).subscribe({
       next: (data) => this.comprobante = data,
       error: () => this.snack.open('Error al cargar comprobante', 'OK', { duration: 3000 }),
+    });
+  }
+
+  abrirUifDoc(tipo: 'pcc08' | 'complemento' | 'control'): void {
+    if (!this.comprobante) return;
+    const id = this.comprobante.id_remesa;
+    const op = +this.comprobante.id_operacion || 4;
+
+    let obs: Observable<Blob>;
+    if (tipo === 'pcc08') {
+      this.pdfPopupTitulo = 'Formulario PCC-08';
+      obs = this.uifDocs.descargarPcc08Pdf(op, id);
+    } else if (tipo === 'complemento') {
+      this.pdfPopupTitulo = 'Formulario Complemento';
+      obs = this.uifDocs.descargarComplementoPdf(op, id);
+    } else {
+      this.pdfPopupTitulo = 'Resultado de Control';
+      obs = this.uifDocs.descargarControlPdf(op, id);
+    }
+
+    this.pdfPopupLoading = true;
+    this.pdfPopupUrl = null;
+    this.showPdfPopup = true;
+    obs.subscribe({
+      next: (blob) => {
+        if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: () => {
+        this.snack.open('Error al descargar el documento', 'OK', { duration: 3000 });
+        this.showPdfPopup = false;
+        this.pdfPopupLoading = false;
+      },
     });
   }
 
