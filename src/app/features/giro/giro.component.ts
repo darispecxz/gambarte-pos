@@ -2017,6 +2017,7 @@ export class GiroComponent implements OnInit, OnDestroy {
 
   get canRegister(): boolean {
     if (this.ddBloqueado) return false;
+    if (!this.clienteReady) return false;
     if (!this.comisionResult) return false;
     if (+this.selectedAgenciaDestino <= 0) return false;
     // Con PCC-08 requerido, el formulario reactivo decide (origen/destino y, si

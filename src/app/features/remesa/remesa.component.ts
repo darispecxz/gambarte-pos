@@ -2240,6 +2240,7 @@ export class RemesaComponent implements OnInit, OnDestroy {
 
   get canRegister(): boolean {
     if (this.ddBloqueado) return false;
+    if (!this.clienteReady) return false;
     if (!this.comisionResult || this.origen.length < 5 || this.destinoPcc.length < 5) return false;
     if (this.requiereFormulario && !this.isComplementoValid) return false;
     if (this.requierePcc08 && this.pcc08.dinero_si === 0) {
@@ -2356,10 +2357,19 @@ export class RemesaComponent implements OnInit, OnDestroy {
           this.cliente = { ...found };
           this.clienteDoc.expedicion = String(found.id_expedicion ?? exp);
           this.clienteEncontrado = true;
-          this.showClienteForm = false;
           this.showNitField = !!(found.nit && found.nit !== '0' && found.nit.trim());
-                this.sincronizarMismoNro();
-                this.goToDestinatario();
+          this.sincronizarMismoNro();
+          if (this.clienteReady) {
+            // Cliente completo: avanzar directo al beneficiario.
+            this.showClienteForm = false;
+            this.goToDestinatario();
+          } else {
+            // Cliente existente pero con datos obligatorios faltantes: abrir el
+            // formulario para completarlos antes de avanzar (si no, el flujo se
+            // quedaba trabado sin mostrar qué faltaba).
+            this.showClienteForm = true;
+            this.marcarCamposClienteComoTocados();
+          }
         } else {
           this.cliente = this.emptyCliente();
           this.cliente.id_tipo_doc_identidad = +this.clienteDoc.tipoDoc;

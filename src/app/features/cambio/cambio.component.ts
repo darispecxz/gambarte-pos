@@ -160,6 +160,12 @@ const OBSERVACIONES_PREDEFINIDAS = [
                   {{ showClienteForm ? 'Ocultar' : 'Editar' }}
                 </button>
               </div>
+              @if (!clienteReady) {
+                <div class="cliente-incompleto">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <span>Faltan datos obligatorios para continuar: <strong>{{ camposFaltantesCliente.join(', ') }}</strong>. Complételos para habilitar la operación.</span>
+                </div>
+              }
             } @else {
               <div class="cliente-new">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5820A" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
@@ -1459,6 +1465,14 @@ const OBSERVACIONES_PREDEFINIDAS = [
     .cliente-info strong { font-size: 14px; color: var(--text-primary, #14213d); }
     .cliente-info span { font-size: 12px; color: var(--text-secondary, #64748b); }
     .cliente-new span { font-size: 13px; color: #9a3412; font-weight: 500; }
+    .cliente-incompleto {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; border-radius: 8px; margin: -4px 0 12px;
+      background: var(--orange-bg, #fff8f0); border: 1px solid var(--orange-border, #fed7aa);
+    }
+    .cliente-incompleto svg { flex: 0 0 auto; }
+    .cliente-incompleto span { font-size: 13px; color: #9a3412; }
+    .cliente-incompleto strong { color: #7c2d12; }
     .cliente-form { border-top: 1px solid var(--border, #e5e7eb); padding-top: 16px; margin-top: 12px; }
     .profile-badge {
       display: inline-flex; align-items: center; gap: 6px;
@@ -2179,7 +2193,10 @@ export class CambioComponent implements OnInit {
           this.clienteDoc.expedicion = String(found.id_expedicion ?? exp);
           this.clienteEncontrado = true;
           this.showNitField = !!(found.nit && found.nit !== '0' && found.nit.trim());
-          this.showClienteForm = false;
+          // Si el cliente existe pero le faltan datos obligatorios, abrir el
+          // formulario automáticamente para que pueda completarse; de lo
+          // contrario la sección "Datos de la Operación" nunca se despliega.
+          this.showClienteForm = this.camposFaltantesCliente.length > 0;
         } else {
           this.cliente = this.emptyCliente();
           this.cliente.id_tipo_doc_identidad = +this.clienteDoc.tipoDoc;
