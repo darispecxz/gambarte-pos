@@ -416,10 +416,10 @@ const OBSERVACIONES_PREDEFINIDAS = [
               <mat-label>{{ idOperacion === 1 ? 'Recibido' : 'Entregado' }}</mat-label>
               <input matInput type="number" [(ngModel)]="recibido" step="0.01" [readonly]="true" style="text-align:right">
             </mat-form-field>
-            <mat-form-field appearance="outline" floatLabel="always">
+            <mat-form-field appearance="outline" floatLabel="always" class="ff-readonly">
               <mat-label>{{ idOperacion === 1 ? 'Entregado [BOB]' : 'Recibido [BOB]' }}</mat-label>
               <span matTextPrefix>Bs&nbsp;</span>
-              <input matInput type="number" [(ngModel)]="entregado" step="0.01" (input)="calcularCambio()" autocomplete="off" style="text-align:right">
+              <input matInput [value]="entregado | number:'1.2-2'" readonly style="text-align:right">
             </mat-form-field>
             <mat-form-field appearance="outline" floatLabel="always" class="ff-readonly" [class.ff-negative]="cambioDevolucion < 0">
               <mat-label>Cambio</mat-label>
@@ -1782,8 +1782,6 @@ export class CambioComponent implements OnInit {
   confirma = 0;
   totalCambio = 0;
   recibido = 0;
-  entregado = 0;
-  cambioDevolucion = 0;
   registrando = false;
   resultado: CambioResponse | null = null;
 
@@ -1951,6 +1949,16 @@ export class CambioComponent implements OnInit {
   readonly mismatchMatcher: ErrorStateMatcher = {
     isErrorState: () => this.montoMismatch,
   };
+
+  /** Modelo B: la pata en BOB de la operación (Entregado[BOB] en compra /
+      Recibido[BOB] en venta) es lo que el cliente realmente entrega, es decir
+      la suma de las formas de cobro. */
+  get entregado(): number { return this.sumaMetodosReal; }
+
+  /** Vuelto = tendido − total neto. Negativo significa que aún no cubre el total. */
+  get cambioDevolucion(): number {
+    return +(this.sumaMetodosReal - this.totalCambio).toFixed(2);
+  }
 
   get isExtranjero(): boolean {
     return +this.cliente.id_pais !== 26;
@@ -2366,8 +2374,6 @@ export class CambioComponent implements OnInit {
     this.tipoCambio = 0;
     this.totalCambio = 0;
     this.recibido = 0;
-    this.entregado = 0;
-    this.cambioDevolucion = 0;
     this.uifResult = null;
     this.requiereFormulario = false;
     this.requierePcc06 = false;
@@ -2407,22 +2413,13 @@ export class CambioComponent implements OnInit {
       this.metodosPago[0].monto = this.totalCambio;
     }
 
-    if (this.idOperacion === 1) {
-      this.recibido = this.monto;
-      this.entregado = this.totalCambio;
-    } else {
-      this.recibido = this.monto;
-      this.entregado = this.totalCambio;
-    }
-    this.cambioDevolucion = 0;
+    // La pata divisa es el monto; la pata BOB y el vuelto son getters derivados
+    // de las formas de cobro (Modelo B).
+    this.recibido = this.monto;
 
     if (this.monto > 0 && !this.montoMismatch && this.confirma > 0 && +this.selectedMoneda > 0) {
       this.checkUif();
     }
-  }
-
-  calcularCambio(): void {
-    this.cambioDevolucion = +(this.entregado - this.totalCambio).toFixed(2);
   }
 
   checkUif(): void {
@@ -2811,8 +2808,6 @@ export class CambioComponent implements OnInit {
     this.confirma = 0;
     this.totalCambio = 0;
     this.recibido = 0;
-    this.entregado = 0;
-    this.cambioDevolucion = 0;
     this.registrando = false;
     this.resultado = null;
     this.selectedDpto = '0';
