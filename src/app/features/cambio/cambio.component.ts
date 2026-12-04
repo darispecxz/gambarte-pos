@@ -2175,6 +2175,12 @@ export class CambioComponent implements OnInit {
   resetClienteSearch(): void {
     this.clienteEncontrado = null;
     this.showClienteForm = false;
+    // La expedición sólo aplica a Cédula de Identidad. Para Pasaporte u otros
+    // documentos (típico de extranjeros) el campo se oculta, pero la expedición
+    // debía quedar en "NO APLICA" (0); de lo contrario seguía en '-1' y el guard
+    // `exp < 0` de buscarCliente() bloqueaba la búsqueda, dejando el formulario
+    // sin desplegarse. Para Cédula se fuerza '-1' para obligar a seleccionarla.
+    this.clienteDoc.expedicion = this.esCedula ? '-1' : '0';
   }
 
   buscarCliente(): void {

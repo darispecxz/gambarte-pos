@@ -21,6 +21,8 @@ import { Subject } from 'rxjs';
  * El prefijo se elige con componentes Material, inicia en Bolivia (+591) y
  * no altera el valor local de ocho dígitos que consume actualmente el backend.
  */
+interface Country { iso: string; code: string; name: string; }
+
 @Component({
   selector: 'app-tel-input',
   standalone: true,
@@ -46,19 +48,9 @@ import { Subject } from 'rxjs';
           </button>
         }
       </mat-menu>
-      <input #s1 class="tel-seg" inputmode="numeric" maxlength="3" [value]="seg1"
-             [disabled]="disabled" [attr.placeholder]="focused ? placeholderSeg(3) : ''"
-             (focus)="selectAll($event)" (input)="onSeg(1, $event, s2)">
-      <span class="tel-sep">–</span>
-      <input #s2 class="tel-seg" inputmode="numeric" maxlength="3" [value]="seg2"
-             [disabled]="disabled" [attr.placeholder]="focused ? placeholderSeg(3) : ''"
-             (focus)="selectAll($event)" (input)="onSeg(2, $event, s3)"
-             (keydown.backspace)="onBackspace(2, s1, $event)">
-      <span class="tel-sep">–</span>
-      <input #s3 class="tel-seg last" inputmode="numeric" maxlength="2" [value]="seg3"
-             [disabled]="disabled" [attr.placeholder]="focused ? placeholderSeg(2) : ''"
-             (focus)="selectAll($event)" (input)="onSeg(3, $event)"
-             (keydown.backspace)="onBackspace(3, s2, $event)">
+      <input #num class="tel-num" inputmode="numeric" maxlength="15" [value]="national"
+             [disabled]="disabled" [attr.placeholder]="focused ? placeholderNum() : ''"
+             (focus)="selectAll($event)" (input)="onNum($event)">
     </div>
   `,
   styles: [`
@@ -87,15 +79,13 @@ import { Subject } from 'rxjs';
     ::ng-deep .country-menu .country-search .mat-mdc-form-field-subscript-wrapper { display: none; }
     ::ng-deep .country-menu .country-search .mat-mdc-text-field-wrapper { background: transparent; padding: 0; }
     ::ng-deep .country-menu .country-search input { font-size: 14px; }
-    .tel-seg {
-      border: none; background: transparent; outline: none; font: inherit;
-      color: var(--mat-sys-on-surface, #373435); padding: 4px 2px; text-align: center;
-      width: 4ch; letter-spacing: 2px; border-radius: 4px; cursor: text;
+    .tel-num {
+      flex: 1 1 auto; min-width: 0; border: none; background: transparent; outline: none;
+      font: inherit; color: var(--mat-sys-on-surface, #373435); padding: 4px 6px;
+      letter-spacing: 2px; border-radius: 4px; cursor: text;
     }
-    .tel-seg:focus { background: var(--mat-sys-primary-container, #fde8d0); }
-    .tel-seg.last { width: 3ch; }
-    .tel-seg::placeholder { color: var(--mat-sys-on-surface-variant, #cfcfcf); letter-spacing: 2px; }
-    .tel-sep { color: var(--mat-sys-on-surface-variant, #9a9a9a); user-select: none; }
+    .tel-num:focus { background: var(--mat-sys-primary-container, #fde8d0); }
+    .tel-num::placeholder { color: var(--mat-sys-on-surface-variant, #cfcfcf); letter-spacing: 2px; }
   `],
   providers: [{ provide: MatFormFieldControl, useExisting: TelInputComponent }],
 })
@@ -109,15 +99,15 @@ export class TelInputComponent implements MatFormFieldControl<string>, ControlVa
   focused = false;
   touched = false;
 
-  seg1 = '';
-  seg2 = '';
-  seg3 = '';
+  /** Número nacional (sin código de país). El valor expuesto al backend es
+      `código + nacional` (ej. país 591 + 79752455 = "59179752455"). */
+  national = '';
 
-  readonly countries = TelInputComponent.countryData.split('|').map(entry => {
+  readonly countries: Country[] = TelInputComponent.countryData.split('|').map(entry => {
     const [iso, code] = entry.split(',');
     return { iso, code, name: this.countryName(iso) };
   }).sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  country = this.countries.find(country => country.iso === 'bo')!;
+  country: Country = this.countries.find(country => country.iso === 'bo')!;
   countrySearch = '';
 
   private _placeholder = '';
@@ -134,10 +124,9 @@ export class TelInputComponent implements MatFormFieldControl<string>, ControlVa
   }
 
   @Input()
-  get value(): string { return this.seg1 + this.seg2 + this.seg3; }
+  get value(): string { return this.composeValue(); }
   set value(val: string | null) {
-    const d = this.soloDigitos(val ?? '');
-    this.seg1 = d.slice(0, 3); this.seg2 = d.slice(3, 6); this.seg3 = d.slice(6, 8);
+    this.parseValue(val);
     this.stateChanges.next();
   }
 
@@ -145,7 +134,10 @@ export class TelInputComponent implements MatFormFieldControl<string>, ControlVa
   get countryIso(): string { return this.country.iso; }
   set countryIso(iso: string | null) {
     const selected = this.countries.find(country => country.iso === (iso || '').toLowerCase());
-    if (selected) { this.country = selected; this.stateChanges.next(); }
+    // Sólo es una sugerencia por defecto del padre: se aplica mientras el campo
+    // está vacío. Si ya hay un número cargado (que pudo fijar su propia bandera
+    // vía el código de país), ese país manda y no se pisa con 'bo'.
+    if (selected && this.empty) { this.country = selected; this.stateChanges.next(); }
   }
   @Output() readonly countryIsoChange = new EventEmitter<string>();
 
@@ -161,7 +153,7 @@ export class TelInputComponent implements MatFormFieldControl<string>, ControlVa
   get disabled(): boolean { return this._disabled; }
   set disabled(v: boolean | string) { this._disabled = coerceBooleanProperty(v); this.stateChanges.next(); }
 
-  get empty(): boolean { return !this.seg1 && !this.seg2 && !this.seg3; }
+  get empty(): boolean { return !this.national; }
   // La etiqueta flota siempre: así no se superpone con el placeholder de
   // formato (000–000–00) cuando el campo está vacío y sin foco.
   get shouldLabelFloat(): boolean { return true; }
@@ -169,36 +161,32 @@ export class TelInputComponent implements MatFormFieldControl<string>, ControlVa
     return !!(this.ngControl?.invalid && (this.ngControl?.touched || this.touched));
   }
 
-  placeholderSeg(n: number): string { return '0'.repeat(n); }
+  placeholderNum(): string { return '00000000'; }
 
-  get filteredCountries(): typeof this.countries {
+  get filteredCountries(): Country[] {
     const term = this.countrySearch.trim().toLocaleLowerCase();
     if (!term) return this.countries;
     return this.countries.filter(country => `${country.name} ${country.iso} +${country.code}`.toLocaleLowerCase().includes(term));
   }
 
-  selectCountry(country: typeof this.countries[number]): void {
+  selectCountry(country: Country): void {
     this.country = country;
     this.countrySearch = '';
     this.countryIsoChange.emit(country.iso);
+    // El código de país forma parte del valor guardado; al cambiarlo hay que
+    // re-emitir para que el nuevo prefijo quede reflejado (ej. +54 en vez de +591).
+    this.emit();
     this.stateChanges.next();
   }
 
   flagUrl(iso: string): string { return `https://flagcdn.com/w40/${iso}.png`; }
 
-  onSeg(idx: number, e: Event, next?: HTMLInputElement): void {
-    const max = idx === 3 ? 2 : 3;
+  onNum(e: Event): void {
     const el = e.target as HTMLInputElement;
-    const v = this.soloDigitos(el.value).slice(0, max);
+    const v = this.soloDigitos(el.value).slice(0, 15);
     el.value = v;
-    if (idx === 1) this.seg1 = v; else if (idx === 2) this.seg2 = v; else this.seg3 = v;
+    this.national = v;
     this.emit();
-    if (next && v.length >= max) { next.focus(); }
-  }
-
-  onBackspace(idx: number, prev: HTMLInputElement, e: Event): void {
-    const el = e.target as HTMLInputElement;
-    if (!el.value) { prev.focus(); }
   }
 
   /** Al enfocar un segmento se selecciona su contenido para poder sobrescribir
@@ -229,16 +217,52 @@ export class TelInputComponent implements MatFormFieldControl<string>, ControlVa
   }
 
   writeValue(v: string | null): void {
-    const d = this.soloDigitos(v ?? '');
-    this.seg1 = d.slice(0, 3); this.seg2 = d.slice(3, 6); this.seg3 = d.slice(6, 8);
+    this.parseValue(v);
     this.stateChanges.next();
   }
   registerOnChange(fn: (v: string) => void): void { this.onChange = fn; }
   registerOnTouched(fn: () => void): void { this.onTouched = fn; }
   setDisabledState(d: boolean): void { this._disabled = d; this.stateChanges.next(); }
 
-  private emit(): void { this.onChange(this.value); this.stateChanges.next(); }
+  private emit(): void { this.onChange(this.composeValue()); this.stateChanges.next(); }
   private soloDigitos(v: string): string { return (v || '').replace(/\D/g, ''); }
+
+  /** Valor expuesto al backend: código de país + número nacional. Vacío si no
+      hay número, para que el control siga considerándose vacío. */
+  private composeValue(): string {
+    return this.national ? this.country.code + this.national : '';
+  }
+
+  /**
+   * Separa un valor guardado en (país, número nacional) para poblar la bandera
+   * y el campo. La data histórica son 8 dígitos bolivianos SIN código (el
+   * componente anterior sólo admitía 8), así que:
+   *  - ≤ 8 dígitos  → histórico boliviano, se muestra tal cual (bandera actual).
+   *  - > 8 dígitos  → trae código; se busca el prefijo de país más largo que
+   *                   calce, se fija su bandera y se muestra el número nacional.
+   */
+  private parseValue(v: string | null): void {
+    const d = this.soloDigitos(v ?? '');
+    if (!d) { this.national = ''; return; }
+    if (d.length <= 8) { this.national = d; return; }
+    const match = this.matchCountryCode(d);
+    if (match) { this.country = match.country; this.national = match.national; }
+    else { this.national = d; }
+  }
+
+  /** Busca el código de país (prefijo) más largo que calce con los dígitos,
+      dejando al menos un dígito de número nacional. Para códigos compartidos
+      (p. ej. +1) elige el primer país con ese código: acierta el código aunque
+      la bandera específica sea aproximada (mejor esfuerzo). */
+  private matchCountryCode(d: string): { country: Country; national: string } | null {
+    const byLen = [...this.countries].sort((a, b) => b.code.length - a.code.length);
+    for (const c of byLen) {
+      if (d.length > c.code.length && d.startsWith(c.code)) {
+        return { country: c, national: d.slice(c.code.length) };
+      }
+    }
+    return null;
+  }
   private countryName(iso: string): string {
     try { return new Intl.DisplayNames(['es'], { type: 'region' }).of(iso.toUpperCase()) || iso.toUpperCase(); }
     catch { return iso.toUpperCase(); }
