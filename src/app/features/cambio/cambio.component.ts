@@ -7,6 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CambioService } from '../../core/cambio.service';
 import { CajeroService } from '../../core/cajero.service';
@@ -398,7 +399,9 @@ const OBSERVACIONES_PREDEFINIDAS = [
             </mat-form-field>
             <mat-form-field appearance="outline" floatLabel="always">
               <mat-label>Confirmar Monto</mat-label>
-              <input matInput type="number" [(ngModel)]="confirma" step="0.01" min="0" (input)="calcular()" placeholder="0.00" autocomplete="off" style="text-align:right">
+              <input matInput type="number" [(ngModel)]="confirma" step="0.01" min="0" (input)="calcular()"
+                     [errorStateMatcher]="mismatchMatcher" placeholder="0.00" autocomplete="off" style="text-align:right">
+              <mat-error>El monto no coincide con el monto ingresado</mat-error>
             </mat-form-field>
             <mat-form-field appearance="outline" floatLabel="always" class="ff-readonly ff-total">
               <mat-label>Total Cambio</mat-label>
@@ -407,11 +410,6 @@ const OBSERVACIONES_PREDEFINIDAS = [
             </mat-form-field>
           </div>
 
-          @if (montoMismatch) {
-            <div class="warn-bar">
-              Los montos no coinciden. Verifique el monto ingresado.
-            </div>
-          }
 
           <div class="form-row three">
             <mat-form-field appearance="outline" floatLabel="always">
@@ -1948,6 +1946,12 @@ export class CambioComponent implements OnInit {
     return this.monto > 0 && this.confirma > 0 && Math.abs(this.monto - this.confirma) > 0.01;
   }
 
+  /** Marca en rojo (mat-error) el campo "Confirmar Monto" cuando no coincide con
+      el monto ingresado, sin depender de validadores del formulario. */
+  readonly mismatchMatcher: ErrorStateMatcher = {
+    isErrorState: () => this.montoMismatch,
+  };
+
   get isExtranjero(): boolean {
     return +this.cliente.id_pais !== 26;
   }
@@ -2395,6 +2399,13 @@ export class CambioComponent implements OnInit {
 
   calcular(): void {
     this.totalCambio = +(this.monto * this.tipoCambio).toFixed(2);
+
+    // La forma de cobro con un único método equivale siempre al total en BOB:
+    // se refleja en pantalla para que coincida con Entregado/Recibido [BOB].
+    // En pago mixto (varios métodos) cada importe se teclea y valida aparte.
+    if (this.metodosPago.length === 1) {
+      this.metodosPago[0].monto = this.totalCambio;
+    }
 
     if (this.idOperacion === 1) {
       this.recibido = this.monto;
