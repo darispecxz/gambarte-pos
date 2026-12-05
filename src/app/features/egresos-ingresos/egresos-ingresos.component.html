@@ -1,5 +1,5 @@
-<mat-drawer-container class="page-drawer-container" [class.fullscreen-open]="panelDerechoAbierto" [hasBackdrop]="true">
-  <mat-drawer-content class="page-drawer-content">
+<div class="page-drawer-container" [class.panel-open]="panelDerechoAbierto">
+  <div class="page-drawer-content">
     <div class="ei-page">
       <header class="page-heading">
         <span class="heading-icon"><mat-icon>account_balance_wallet</mat-icon></span>
@@ -43,9 +43,11 @@
       </div>
       <div class="loading" *ngIf="loading"><mat-icon>hourglass_top</mat-icon>Cargando cajas…</div>
     </div>
-  </mat-drawer-content>
+  </div>
 
-  <mat-drawer class="movement-side-panel" position="end" mode="over" style="position:fixed; top:58px; right:0; bottom:0; height:auto; margin:0; border-radius:0; width:var(--movement-panel-width) !important; min-width:0; max-width:100%;" [opened]="panelDerechoAbierto" (closedStart)="cerrarPanel()">
+  <div class="movement-backdrop" [class.show]="panelDerechoAbierto" (click)="cerrarPanel()"></div>
+
+  <aside class="movement-side-panel" [class.open]="panelDerechoAbierto">
     <div class="ops-cards" *ngIf="creatingMovement && !selectedOp">
       <div class="new-movement-heading"><div><h2>Nuevo movimiento</h2><p>Elige el tipo de operación.</p></div><button mat-icon-button type="button" (click)="cancelarRegistro()" aria-label="Cerrar"><mat-icon>close</mat-icon></button></div>
       <section class="operation-group" *ngFor="let group of gruposOperaciones"><div class="group-heading"><h3>{{ group.title }}</h3></div><div class="group-options">
@@ -63,5 +65,5 @@
       (volver)="goBack()" (cancelar)="cancelarRegistro()" (enviar)="ejecutar()"
       (archivoSeleccionado)="onFileSelected($event)" (buscarComprobante)="buscarAsiento($event)">
     </app-movimiento-formulario>
-  </mat-drawer>
-</mat-drawer-container>
+  </aside>
+</div>

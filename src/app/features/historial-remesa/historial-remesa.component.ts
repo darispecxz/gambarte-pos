@@ -94,6 +94,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
                   <th>Remitente</th>
                   <th>Destinatario</th>
                   <th>Destino</th>
+                  <th>Operador</th>
                   <th>Mon.</th>
                   <th class="th-num">Monto en BOB</th>
                   <th class="th-num">% Com total</th>
@@ -131,6 +132,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
                     <td class="td-cliente">{{ r.remitente }}</td>
                     <td class="td-cliente">{{ r.destinatario }}</td>
                     <td>{{ r.destino }}</td>
+                    <td class="td-op">{{ r.operador }}</td>
                     <td><span class="mon-badge">{{ r.moneda }}</span></td>
                     <td class="td-num">{{ r.montoBob | number:'1.2-2' }}</td>
                     <td class="td-num">{{ r.porcentajeComision | number:'1.2-2' }}%</td>
@@ -855,6 +857,7 @@ export class HistorialRemesaComponent implements OnInit {
       (r.destinatario || '').toLowerCase().includes(term) ||
       (r.destino || '').toLowerCase().includes(term) ||
       (r.moneda || '').toLowerCase().includes(term) ||
+      (r.operador || '').toLowerCase().includes(term) ||
       r.codigo.toString().includes(term)
     );
   }

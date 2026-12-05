@@ -205,6 +205,7 @@ export interface HistorialRemesaRecord {
   formaPago: number;
   formaPagoDesc: string;
   idPago: number | null;
+  operador: string | null;
 }
 
 export interface CotizacionRemesaRecord {

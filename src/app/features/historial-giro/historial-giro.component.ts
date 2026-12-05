@@ -76,6 +76,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
                 <th>Remitente</th>
                 <th>Destinatario</th>
                 <th>Agencia Destino</th>
+                <th>Operador</th>
                 <th>Mon.</th>
                 <th class="th-num">Monto</th>
                 <th class="th-num">Total [BOB]</th>
@@ -98,6 +99,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
                   <td class="td-cliente">{{ g.remitente }}</td>
                   <td class="td-cliente">{{ g.destinatario }}</td>
                   <td>{{ g.agencia_destino }}</td>
+                  <td class="td-op">{{ g.operador }}</td>
                   <td><span class="mon-badge">{{ g.moneda }}</span></td>
                   <td class="td-num">{{ g.monto | number:'1.2-2' }}</td>
                   <td class="td-num td-total">{{ g.totalBob | number:'1.2-2' }}</td>
@@ -615,6 +617,7 @@ export class HistorialGiroComponent implements OnInit {
       (g.destinatario || '').toLowerCase().includes(term) ||
       (g.agencia_destino || '').toLowerCase().includes(term) ||
       (g.agencia_origen || '').toLowerCase().includes(term) ||
+      (g.operador || '').toLowerCase().includes(term) ||
       g.codigo.toString().includes(term)
     );
   }
