@@ -173,6 +173,7 @@ export interface HistorialGiroRecord {
   impresionPcc08?: string;
   usuarioFinancieroId?: number;
   tieneComplemento?: number;
+  operador: string | null;
 }
 
 @Injectable({ providedIn: 'root' })

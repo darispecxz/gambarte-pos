@@ -58,10 +58,10 @@
     .movement-row .movement-icon { width:34px; height:34px; border-radius:9px; }
     .movement-row .movement-icon mat-icon { font-size:19px; width:19px; height:19px; }
     .movement-title { flex:1; }
-    .movement-side-panel { width:min(50vw,760px); min-width:380px; max-width:100%; height:100%; overflow-y:auto; padding:18px; box-sizing:border-box; border-left:1px solid var(--border,#e2e8f0); background:var(--card-bg,#fff); }
-    :host ::ng-deep mat-drawer.movement-side-panel { min-width:0; max-width:100%; }
-    :host ::ng-deep mat-drawer.movement-side-panel .mat-drawer-inner-container { overflow-x:hidden; }
-    :host ::ng-deep .page-drawer-container .mat-drawer-backdrop.mat-drawer-shown { position:fixed; inset:0; background-color:transparent !important; opacity:1 !important; }
+    .movement-backdrop { position:fixed; inset:0; z-index:1000; background:transparent; pointer-events:none; }
+    .movement-backdrop.show { pointer-events:auto; }
+    .movement-side-panel { position:fixed; top:58px; right:0; bottom:0; z-index:1001; width:var(--movement-panel-width,min(50vw,760px)); max-width:100%; overflow-x:hidden; overflow-y:auto; padding:18px; box-sizing:border-box; border-left:1px solid var(--border,#e2e8f0); background:var(--card-bg,#fff); box-shadow:-8px 0 24px rgba(20,33,61,.12); transform:translateX(100%); transition:transform .25s ease; pointer-events:none; }
+    .movement-side-panel.open { transform:translateX(0); pointer-events:auto; }
     .panel-close { margin-left:auto; flex:none; color:#77869a; }
     .history-state { display:flex; align-items:center; justify-content:center; gap:8px; padding:35px; color:#7b899c; font-size:13px; }
     .empty-history { display:flex; flex-direction:column; align-items:center; gap:7px; padding:42px 16px; border:1px dashed #d8e0e9; border-radius:12px; background:#fff; color:#7b899c; text-align:center; }
@@ -212,8 +212,7 @@
 
     @media (max-width: 760px) {
       .page-drawer-container { --movement-panel-width:min(92vw,520px); height:calc(100dvh - 86px); min-height:360px; }
-      .movement-side-panel { width:min(92vw,520px); min-width:0; padding:14px; }
-      :host ::ng-deep mat-drawer.movement-side-panel { min-width:0; }
+      .movement-side-panel { padding:14px; }
       .movement-list-pane { min-height:0; }
       .cash-toolbar { grid-template-columns:1fr; gap:8px; padding:13px; }
       .cash-picker { align-items:flex-start; flex-direction:column; gap:8px; }

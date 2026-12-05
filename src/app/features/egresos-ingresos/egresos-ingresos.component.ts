@@ -8,7 +8,6 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatSidenavModule } from '@angular/material/sidenav';
 import { RouterLink } from '@angular/router';
 import Swal from 'sweetalert2';
 import { CajeroService } from '../../core/cajero.service';
@@ -31,7 +30,7 @@ interface OpConfig {
   selector: 'app-egresos-ingresos',
   standalone: true,
   imports: [CommonModule, FormsModule, MatSnackBarModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatAutocompleteModule, MatIconModule, MatButtonModule, MatSidenavModule, RouterLink,
+    MatSelectModule, MatAutocompleteModule, MatIconModule, MatButtonModule, RouterLink,
     MovimientoDetalleComponent, MovimientoFormularioComponent],
   templateUrl: './egresos-ingresos.component.html',
   styleUrl: './egresos-ingresos.component.scss',
