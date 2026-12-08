@@ -102,3 +102,8 @@
   .deposit-flow-node strong { font-size:11px; }
   .deposit-flow-node small { font-size:10px; }
 }
+
+/* Depósitos a cuentas de otra agencia (en tránsito) */
+.deposit-transit-card { margin-top:16px; }
+.deposit-transit-card .transit-subtitle { margin:14px 0 8px; font-size:13px; font-weight:700; color:var(--text-secondary,#475569); }
+.deposit-transit-card .transit-subtitle:first-of-type { margin-top:4px; }

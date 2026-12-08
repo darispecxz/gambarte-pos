@@ -20,6 +20,7 @@ export interface CajaInfo {
   saldo_actual: number;
   sesion_hoy: SesionInfo | null;
   boveda_disponible: number | null;
+  boveda_saldo: number | null;
   boveda_abierta: boolean;
 }
 

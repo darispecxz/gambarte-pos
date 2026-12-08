@@ -43,13 +43,58 @@
         </table></div>
       }
     </section>
+
+    @if (transitoEnviados.length || transitoPorRecibir.length) {
+      <section class="b-card deposit-transit-card">
+        <div class="b-card-head">
+          <div><h3>Depósitos en tránsito</h3><span class="b-muted b-small">Depósitos a cuentas de otra agencia pendientes de confirmación</span></div>
+          <button class="b-btn b-btn-outline b-btn-sm" type="button" (click)="loadTransito()"><mat-icon>refresh</mat-icon> Actualizar</button>
+        </div>
+
+        @if (transitoPorRecibir.length) {
+          <h4 class="transit-subtitle">Por recibir en tu agencia</h4>
+          <div class="b-table-wrap"><table class="b-table">
+            <thead><tr><th>Fecha</th><th>Agencia origen</th><th>Entidad / cuenta</th><th class="b-r">Monto</th><th class="b-c">Acción</th></tr></thead>
+            <tbody>
+              @for (d of transitoPorRecibir; track transitoKey(d)) {
+                <tr>
+                  <td class="b-nowrap">{{ d.fec_crea_deposito_cuenta_caja | date:'dd/MM/yy HH:mm' }}</td>
+                  <td>{{ d.agencia_origen || '—' }}</td>
+                  <td><strong>{{ d.entidad }}</strong><small class="deposit-account-number">{{ d.num_cuenta_bancaria }}</small></td>
+                  <td class="b-r b-strong">{{ d.monto | number:'1.2-2' }} {{ d.moneda }}</td>
+                  <td class="b-c"><button class="b-btn b-btn-primary b-btn-sm" type="button" [disabled]="procesandoTransito === transitoKey(d)" (click)="confirmarTransito(d)"><mat-icon>check</mat-icon> Confirmar</button></td>
+                </tr>
+              }
+            </tbody>
+          </table></div>
+        }
+
+        @if (transitoEnviados.length) {
+          <h4 class="transit-subtitle">Enviados por tu agencia</h4>
+          <div class="b-table-wrap"><table class="b-table">
+            <thead><tr><th>Fecha</th><th>Agencia destino</th><th>Entidad / cuenta</th><th class="b-r">Monto</th><th class="b-c">Acción</th></tr></thead>
+            <tbody>
+              @for (d of transitoEnviados; track transitoKey(d)) {
+                <tr>
+                  <td class="b-nowrap">{{ d.fec_crea_deposito_cuenta_caja | date:'dd/MM/yy HH:mm' }}</td>
+                  <td>{{ d.agencia_destino || '—' }}</td>
+                  <td><strong>{{ d.entidad }}</strong><small class="deposit-account-number">{{ d.num_cuenta_bancaria }}</small></td>
+                  <td class="b-r b-strong">{{ d.monto | number:'1.2-2' }} {{ d.moneda }}</td>
+                  <td class="b-c"><button class="b-btn b-btn-outline b-btn-sm" type="button" [disabled]="procesandoTransito === transitoKey(d)" (click)="revertirTransito(d)"><mat-icon>undo</mat-icon> Revertir</button></td>
+                </tr>
+              }
+            </tbody>
+          </table></div>
+        }
+      </section>
+    }
   </mat-drawer-content>
 
   <mat-drawer class="bank-side-drawer" position="end" mode="over" [opened]="!!drawerMode" (openedChange)="onDrawerOpenedChange($event)" (closedStart)="cerrarDrawer()">
     @if (drawerMode === 'new') {
       <header class="bank-drawer-head" [class.deposit-head]="deposito.tipo === 'D'" [class.withdrawal-head]="deposito.tipo === 'R'">
         <span class="bank-drawer-icon"><mat-icon>{{ deposito.tipo === 'D' ? 'south_west' : 'north_east' }}</mat-icon></span>
-        <div class="bank-drawer-copy"><h3>{{ deposito.tipo === 'D' ? 'Nuevo depósito' : 'Nuevo retiro' }}</h3><p>Registra el movimiento entre caja y banco.</p></div>
+        <div class="bank-drawer-copy"><h3>{{ deposito.tipo === 'R' ? 'Nuevo retiro' : (esDepositoOtraAgencia ? 'Depósito a otra agencia' : 'Nuevo depósito') }}</h3><p>{{ esDepositoOtraAgencia ? 'Envía efectivo a la cuenta bancaria de otra agencia.' : 'Registra el movimiento entre caja y banco.' }}</p></div>
         <button class="b-btn b-btn-ghost b-btn-xs" type="button" aria-label="Cerrar" (click)="cerrarDrawer()"><mat-icon>close</mat-icon></button>
       </header>
       <div class="bank-drawer-body deposit-form-card" [class.is-withdrawal]="deposito.tipo === 'R'">
@@ -58,6 +103,17 @@
           <div><label class="b-label">Tipo de operación</label><select class="b-input" [(ngModel)]="deposito.tipo" (ngModelChange)="onTipoChange()"><option value="D">Depósito (caja → banco)</option><option value="R">Retiro (banco → caja)</option></select></div>
           <div><label class="b-label" for="caja-moneda-select">Caja / moneda</label><select id="caja-moneda-select" class="b-input" [(ngModel)]="deposito.idCaja" (ngModelChange)="onMonedaChange()"><option [ngValue]="0">Seleccionar caja…</option>@for (opcion of monedaOpciones; track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.label }}</option> }</select></div>
         </div>
+        @if (deposito.tipo === 'D') {
+          <div>
+            <label class="b-label" for="agencia-destino-select">Agencia destino</label>
+            <select id="agencia-destino-select" class="b-input" [(ngModel)]="agenciaDestinoId" (ngModelChange)="onAgenciaDestinoChange()">
+              @for (a of agencias; track a.id_agencia) { <option [ngValue]="a.id_agencia">{{ a.descripcion }}{{ a.id_agencia === miAgencia ? ' (propia)' : '' }}</option> }
+            </select>
+            @if (esDepositoOtraAgencia) {
+              <div class="b-hint b-muted">Depósito a otra agencia: la caja se debita ahora y queda <strong>en tránsito</strong> hasta que la agencia destino lo confirme.</div>
+            }
+          </div>
+        }
         <div class="deposit-flow" [class.is-withdrawal]="deposito.tipo === 'R'" aria-live="polite">
           <div class="deposit-flow-node"><span class="deposit-flow-icon cash"><mat-icon>point_of_sale</mat-icon></span><span><strong>Caja</strong><small>{{ deposito.tipo === 'D' ? 'Sale efectivo' : 'Recibe efectivo' }}</small></span></div>
           <mat-icon class="deposit-flow-arrow">arrow_forward</mat-icon>
@@ -68,12 +124,14 @@
         </div>
         <div class="b-grid2"><div><label class="b-label">Monto</label><input class="b-input" type="number" step="0.01" min="0" [(ngModel)]="deposito.monto" placeholder="0.00"></div><div><label class="b-label">Referencia (N° boleta)</label><input class="b-input" type="text" [(ngModel)]="deposito.referencia" maxlength="100"></div></div>
         <label class="b-label">Glosa (opcional)</label><input class="b-input" type="text" [(ngModel)]="deposito.glosa" maxlength="200" placeholder="Añade un detalle de la operación">
-        <label class="b-label">Comprobante (opcional)</label>
-        <div class="b-upload"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" (change)="onComprobante($event)"><span class="b-muted b-xsmall">PDF o imagen, máx. 5 MB. Se adjunta al registrar.</span></div>
-        @if (comprobante) { <div class="b-hint">Adjunto listo: <strong>{{ comprobante.name }}</strong></div> }
-        <div class="b-note">La operación mueve el efectivo de la caja y el saldo de la cuenta bancaria en un solo paso.</div>
+        @if (!esDepositoOtraAgencia) {
+          <label class="b-label">Comprobante (opcional)</label>
+          <div class="b-upload"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" (change)="onComprobante($event)"><span class="b-muted b-xsmall">PDF o imagen, máx. 5 MB. Se adjunta al registrar.</span></div>
+          @if (comprobante) { <div class="b-hint">Adjunto listo: <strong>{{ comprobante.name }}</strong></div> }
+        }
+        <div class="b-note">{{ esDepositoOtraAgencia ? 'La agencia destino registrará el comprobante al confirmar la recepción.' : 'La operación mueve el efectivo de la caja y el saldo de la cuenta bancaria en un solo paso.' }}</div>
       </div>
-      <footer class="bank-drawer-footer"><button class="b-btn b-btn-outline" type="button" (click)="cerrarDrawer()">Cancelar</button><button class="b-btn b-btn-primary" type="button" [disabled]="!puedeRegistrar || guardando" (click)="registrar()">{{ guardando ? 'Registrando…' : (deposito.tipo === 'D' ? 'Registrar depósito' : 'Registrar retiro') }}</button></footer>
+      <footer class="bank-drawer-footer"><button class="b-btn b-btn-outline" type="button" (click)="cerrarDrawer()">Cancelar</button><button class="b-btn b-btn-primary" type="button" [disabled]="!puedeRegistrar || guardando" (click)="registrar()">{{ guardando ? 'Registrando…' : (esDepositoOtraAgencia ? 'Enviar a agencia destino' : (deposito.tipo === 'D' ? 'Registrar depósito' : 'Registrar retiro')) }}</button></footer>
     } @else if (drawerMode === 'detail') {
       @if (depositoSeleccionado; as d) {
       <header class="bank-drawer-head" [class.deposit-head]="d.tipo === 'D'" [class.withdrawal-head]="d.tipo === 'R'">

@@ -6,7 +6,6 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { CajeroService } from '../../core/cajero.service';
 import { AuthService } from '../../core/auth.service';
 import { CajaInfo, Denominacion, DenominacionInput } from '../../core/models';
-import { forkJoin } from 'rxjs';
 import Swal from 'sweetalert2';
 
 interface PhysicalCaja {
@@ -1434,36 +1433,39 @@ export class CajaComponent implements OnInit {
     }
     this.submitting = true;
 
-    const calls: any[] = [];
+    // IMPORTANTE: toda la caja física se abre/cierra en UNA sola petición
+    // atómica. La API procesa todas las monedas dentro de una transacción:
+    // si una falla, no se aplica ninguna (rollback) y se informa el motivo.
+    // Antes se enviaba una petición por moneda con forkJoin, lo que dejaba
+    // cajas "a medias" (algunas abiertas, otras sin abrir) cuando una fallaba.
+    let request$;
 
     if (this.mode === 'apertura') {
-      // Zero-apertura calls for unselected currencies
-      for (const caja of this.zeroAperturaCajas) {
-        calls.push(this.cajeroService.apertura(caja.id_caja, []));
+      const operaciones = [
+        ...this.zeroAperturaCajas.map(caja => ({ id_caja: caja.id_caja, montos: [] as DenominacionInput[] })),
+        ...this.steps.map(step => ({ id_caja: step.caja.id_caja, montos: this.buildMontos(step) })),
+      ];
+      if (operaciones.length === 0) {
+        this.snack.open('No hay operaciones para realizar', 'OK', { duration: 3000 });
+        this.submitting = false;
+        return;
       }
-      // Stepper calls with actual montos
-      for (const step of this.steps) {
-        calls.push(this.cajeroService.apertura(step.caja.id_caja, this.buildMontos(step)));
-      }
+      request$ = this.cajeroService.aperturaLote(operaciones);
     } else {
-      // Cierre: regular steps use cierre, extra steps use cierreConApertura
-      for (const step of this.steps) {
-        const montos = this.buildMontos(step);
-        if (step.isExtra) {
-          calls.push(this.cajeroService.cierreConApertura(step.caja.id_caja, montos));
-        } else {
-          calls.push(this.cajeroService.cierre(step.caja.id_caja, montos, justificacion));
-        }
+      const operaciones = this.steps.map(step => ({
+        id_caja: step.caja.id_caja,
+        montos: this.buildMontos(step),
+        es_extra: !!step.isExtra,
+      }));
+      if (operaciones.length === 0) {
+        this.snack.open('No hay operaciones para realizar', 'OK', { duration: 3000 });
+        this.submitting = false;
+        return;
       }
+      request$ = this.cajeroService.cierreLote(operaciones, justificacion);
     }
 
-    if (calls.length === 0) {
-      this.snack.open('No hay operaciones para realizar', 'OK', { duration: 3000 });
-      this.submitting = false;
-      return;
-    }
-
-    forkJoin(calls).subscribe({
+    request$.subscribe({
       next: () => {
         const label = this.mode === 'apertura' ? 'abierta' : 'cerrada';
         this.snack.open(`Caja ${label} correctamente`, 'OK', { duration: 4000 });
@@ -1475,7 +1477,13 @@ export class CajaComponent implements OnInit {
         this.loadCajas();
       },
       error: (err: any) => {
-        this.snack.open(err.message || 'Error en la operación', 'OK', { duration: 5000 });
+        // Mensaje de la API: "No se abrió ninguna caja. La operación fue revertida: …"
+        Swal.fire({
+          icon: 'error',
+          title: this.mode === 'apertura' ? 'No se pudo abrir la caja' : 'No se pudo cerrar la caja',
+          text: err?.message || 'Error en la operación. No se aplicó ningún cambio.',
+          confirmButtonColor: '#f5820a',
+        });
         this.submitting = false;
       },
     });

@@ -90,6 +90,28 @@ export interface DepositoBanco {
   comprobante_nombre?: string | null;
 }
 
+/** Depósito a la cuenta bancaria de otra agencia, en tránsito (tabla legacy `deposito_cuenta`). */
+export interface DepositoCuentaTransito {
+  id_caja: number;
+  id_agencia_origen?: number;
+  id_agencia_destino: number;
+  id_entidad_financiera: number;
+  num_cuenta_bancaria: string;
+  monto: number;
+  fec_crea_deposito_cuenta_caja: string;
+  fec_cmp_deposito_cuenta_caja?: string | null;
+  comprobante?: string | null;
+  estado: number;
+  id_moneda: number;
+  num_caja?: number | null;
+  agencia_origen?: string;
+  agencia_origen_abr?: string;
+  agencia_destino?: string;
+  agencia_destino_abr?: string;
+  entidad?: string;
+  moneda?: string;
+}
+
 export interface Chequera {
   id_chequera: number;
   id_agencia: number;
@@ -342,6 +364,36 @@ export class BankingService {
     referencia?: string; glosa?: string;
   }): Observable<any> {
     return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/depositos`, body));
+  }
+
+  // ── Depósitos a cuentas de otra agencia (en tránsito) ───────────────
+  /** Lista los depósitos a cuentas Gambarte en tránsito: enviados por mi agencia y por recibir. */
+  depositosCuentaTransito(): Observable<{ enviados: DepositoCuentaTransito[]; por_recibir: DepositoCuentaTransito[] }> {
+    return this.unwrap(this.http.get<Envelope<any>>(`${this.base}/depositos/cuenta/transito`));
+  }
+
+  /** Envía efectivo de la caja a la cuenta bancaria de otra agencia (queda en tránsito). */
+  enviarDepositoCuenta(body: {
+    uuid: string; id_caja: number; id_agencia_destino: number;
+    id_entidad: number; num_cuenta: string; monto: number;
+    referencia?: string; glosa?: string;
+  }): Observable<any> {
+    return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/depositos/cuenta`, body));
+  }
+
+  /** La agencia destino confirma la recepción (acredita la cuenta bancaria y asienta en contabilidad). */
+  confirmarDepositoCuenta(body: {
+    id_caja: number; id_agencia_destino: number; id_entidad: number; num_cuenta: string; fec_crea: string;
+    comprobante?: string;
+  }): Observable<any> {
+    return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/depositos/cuenta/confirmar`, body));
+  }
+
+  /** El origen revierte un depósito en tránsito (devuelve el efectivo a la caja). */
+  revertirDepositoCuenta(body: {
+    id_caja: number; id_agencia_destino: number; id_entidad: number; num_cuenta: string; fec_crea: string;
+  }): Observable<any> {
+    return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/depositos/cuenta/revertir`, body));
   }
 
   // ── Movimientos bancarios (con filtros) ─────────────────────────────

@@ -95,10 +95,12 @@ const ROLES_ADMIN = [ROL_OPERADOR, ROL_ADMIN, ROL_RESP_AGENCIA];
                 </div>
               }
             </div>
-            <a class="nav-item" data-icon="currency_bitcoin" [class.active]="isActive('/cripto')" routerLink="/cripto" (click)="onNavClick()">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5c-.7-1-1.8-1.5-3.2-1.5-1.7 0-2.8.8-2.8 2s1 1.8 2.9 2.2l.8.2c1.9.4 2.8 1.1 2.8 2.4 0 1.4-1.3 2.4-3.3 2.4-1.5 0-2.8-.6-3.6-1.7M12 5.5v13"/></svg>
-              <span class="lbl">Operaciones cripto</span>
-            </a>
+            @if (tieneAccesoCripto) {
+              <a class="nav-item" data-icon="currency_bitcoin" [class.active]="isActive('/cripto')" routerLink="/cripto" (click)="onNavClick()">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5c-.7-1-1.8-1.5-3.2-1.5-1.7 0-2.8.8-2.8 2s1 1.8 2.9 2.2l.8.2c1.9.4 2.8 1.1 2.8 2.4 0 1.4-1.3 2.4-3.3 2.4-1.5 0-2.8-.6-3.6-1.7M12 5.5v13"/></svg>
+                <span class="lbl">Operaciones cripto</span>
+              </a>
+            }
             <div class="nav-group" [class.open]="recargasAbierta">
               <a class="nav-item" data-icon="phone_android" [class.active]="isActive('/recargas')" (click)="toggleGroup('recargas')" [attr.aria-expanded]="recargasAbierta">
                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
@@ -1306,9 +1308,17 @@ export class ShellComponent implements OnInit, OnDestroy {
     return this.router.parseUrl(this.router.url).queryParams['vista'] || 'realizadas';
   }
 
-  get tieneAccesoBancos(): boolean {
+  // Operaciones cripto: solo personal administrativo (operador, admin, resp. agencia),
+  // no el cajero.
+  get tieneAccesoCripto(): boolean {
     const rol = this.auth.rol?.id_rol ?? 0;
     return ROLES_ADMIN.includes(rol);
+  }
+
+  // Bancos y Egresos/Ingresos: ahora también visibles para el cajero.
+  get tieneAccesoBancos(): boolean {
+    const rol = this.auth.rol?.id_rol ?? 0;
+    return ROLES_TODOS.includes(rol);
   }
 
   get tieneAccesoConfiguracion(): boolean {
@@ -1317,7 +1327,7 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   get tieneAccesoEgresos(): boolean {
     const rol = this.auth.rol?.id_rol ?? 0;
-    return ROLES_ADMIN.includes(rol);
+    return ROLES_TODOS.includes(rol);
   }
 
   tieneAcceso(item: NavItem): boolean {
@@ -1580,6 +1590,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.routerSub = this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe(e => {
+        // Navegación exitosa: el chunk cargó, liberamos la guardia de recarga
+        // por si más adelante vuelve a quedar un chunk obsoleto en esta sesión.
+        try { sessionStorage.removeItem('pos_chunk_reload'); } catch {}
         this.sincronizarBancos(e.urlAfterRedirects);
         this.autoExpandGroups(e.urlAfterRedirects);
       });
