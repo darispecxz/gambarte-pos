@@ -76,6 +76,28 @@ export class CajeroService {
     }));
   }
 
+  /**
+   * Apertura ATÓMICA de todas las monedas de una caja física en una sola
+   * petición. La API abre todo dentro de una transacción: si una moneda falla,
+   * no se abre ninguna (rollback) y se devuelve el motivo. Evita el estado
+   * inconsistente de "algunas abiertas / otras sin abrir".
+   */
+  aperturaLote(operaciones: { id_caja: number; montos: DenominacionInput[] }[]): Observable<any> {
+    return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/apertura-lote`, {
+      operaciones,
+      uuid: this.uuid(),
+    }));
+  }
+
+  /** Cierre ATÓMICO de todas las monedas de una caja física (rollback total si una falla). */
+  cierreLote(operaciones: { id_caja: number; montos: DenominacionInput[]; es_extra: boolean }[], justificacionDiferencia = ''): Observable<any> {
+    return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/cierre-lote`, {
+      operaciones,
+      justificacion_diferencia: justificacionDiferencia,
+      uuid: this.uuid(),
+    }));
+  }
+
   reporteCajaPdfUrl(idCaja: number, tipo: 'apertura' | 'cierre'): string {
     return `${this.base}/reporte-caja/${idCaja}/${tipo}`;
   }

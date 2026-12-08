@@ -77,13 +77,14 @@ export class EgresosIngresosComponent implements OnInit {
     { key: 'transaccion_bancaria', label: 'Transacción bancaria', desc: 'Depósitos, retiros, ITF e intereses', color: '#66758A', icon: 'account_balance', group: 'bancario' },
   ];
 
-  get gruposOperaciones() {
-    return [
-      { key: 'directo', title: 'Movimientos de caja', description: 'Registra una entrada o salida sin comprobante contable.', items: this.operaciones.filter(op => op.group === 'directo') },
-      { key: 'contable', title: 'Con comprobante contable', description: 'Completa movimientos que ya tienen un asiento autorizado.', items: this.operaciones.filter(op => op.group === 'contable') },
-      { key: 'bancario', title: 'Operaciones bancarias', description: 'Registra movimientos entre caja y banco.', items: this.operaciones.filter(op => op.group === 'bancario') },
-    ];
-  }
+  // Referencia estable: los grupos no cambian. Antes era un getter que devolvía
+  // un arreglo nuevo en cada ciclo de detección de cambios; sin trackBy, el *ngFor
+  // reconstruía los botones al enfocar y el click se perdía ("no hace nada").
+  gruposOperaciones = [
+    { key: 'directo', title: 'Movimientos de caja', description: 'Registra una entrada o salida sin comprobante contable.', items: this.operaciones.filter(op => op.group === 'directo') },
+    { key: 'contable', title: 'Con comprobante contable', description: 'Completa movimientos que ya tienen un asiento autorizado.', items: this.operaciones.filter(op => op.group === 'contable') },
+    { key: 'bancario', title: 'Operaciones bancarias', description: 'Registra movimientos entre caja y banco.', items: this.operaciones.filter(op => op.group === 'bancario') },
+  ];
 
   get cajasAbiertas(): CajaInfo[] {
     return this.cajas.filter(c => c.sesion_hoy?.estado === 'abierta');
