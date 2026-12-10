@@ -116,6 +116,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/historial-giro/historial-giro.component').then(m => m.HistorialGiroComponent),
       },
       {
+        path: 'historial-pago-giro',
+        loadComponent: () => import('./features/historial-giro/historial-giro.component').then(m => m.HistorialGiroComponent),
+      },
+      {
         path: 'pago-remesa',
         loadComponent: () => import('./features/pago-remesa/pago-remesa.component').then(m => m.PagoRemesaComponent),
       },

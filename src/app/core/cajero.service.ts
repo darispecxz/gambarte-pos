@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, map } from 'rxjs';
+import { Observable, catchError, map, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   Envelope, CajaInfo, Denominacion, DisponibilidadInfo,
@@ -15,10 +15,19 @@ export class CajeroService {
   private base = `${environment.apiBase}/cajero`;
 
   private unwrap<T>(o: Observable<Envelope<T>>): Observable<T> {
-    return o.pipe(map(r => {
-      if (!r || !r.success) throw new Error(r?.message ?? 'Error de la API');
-      return r.data;
-    }));
+    return o.pipe(
+      map(r => {
+        if (!r || !r.success) throw new Error(r?.message ?? 'Error de la API');
+        return r.data;
+      }),
+      // Angular entrega los 4xx como HttpErrorResponse. Convertirlo aquí evita
+      // que las pantallas muestren su mensaje técnico y conserva la explicación
+      // que la API devuelve (p. ej. la caja ya fue cerrada o falta justificar
+      // una diferencia).
+      catchError(err => throwError(() => new Error(
+        err?.error?.message || err?.message || 'Error de conexión',
+      ))),
+    );
   }
 
   /**

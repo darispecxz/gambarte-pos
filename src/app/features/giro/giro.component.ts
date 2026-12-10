@@ -970,7 +970,7 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
               <div class="rg-item"><span>Destinatario</span><strong>{{ resultado.destinatario_nombre }}</strong></div>
             </div>
             <div class="resultado-actions">
-              <button class="btn secondary" (click)="abrirPdfPopup('comprobante')">Comprobante PDF</button>
+              <button class="btn secondary" (click)="abrirPdfPopup('comprobante')"><mat-icon>description</mat-icon> Ver comprobante</button>
               <button class="btn secondary" (click)="enviarComprobanteGiroWhatsApp()">Enviar por WhatsApp</button>
               @if (resultado.factura && resultado.factura.numero_factura) {
                 <button class="btn secondary" (click)="abrirPdfPopup('factura')">Factura PDF</button>
@@ -1002,7 +1002,8 @@ class RequiredValueErrorStateMatcher implements ErrorStateMatcher {
               <p>Código <strong>{{ pagoGiro.codigo }}</strong></p>
             </div>
             <div class="pago-success-amount"><span>Monto entregado</span><strong>{{ pagoGiro.monto | number:'1.2-2' }} {{ pagoGiro.moneda }}</strong></div>
-            <button mat-stroked-button type="button" (click)="enviarPagoGiroWhatsApp()"><mat-icon>send</mat-icon> Enviar comprobante</button>
+            <button mat-stroked-button type="button" (click)="abrirComprobantePagoGiro()"><mat-icon>description</mat-icon> Ver comprobante</button>
+            <button mat-stroked-button type="button" (click)="enviarPagoGiroWhatsApp()"><mat-icon>send</mat-icon> Enviar por WhatsApp</button>
             <button mat-flat-button type="button" class="pago-primary-btn" (click)="resetPago()"><mat-icon>add</mat-icon> Pagar otro giro</button>
           </div>
         }
@@ -2926,6 +2927,28 @@ export class GiroComponent implements OnInit, OnDestroy {
         next: delivery => this.snack.open(`Entrega solicitada: ${delivery.status}`, 'OK', { duration: 4000 }),
         error: err => this.snack.open(err.error?.message || 'No se pudo solicitar el envío', 'OK', { duration: 5000 }),
       });
+    });
+  }
+
+  abrirComprobantePagoGiro(): void {
+    if (!this.pagoGiro?.id_pago) return;
+    this.pdfPopupTitulo = 'Comprobante de Pago de Giro Nacional';
+    this.pdfPopupLoading = true;
+    this.pdfPopupUrl = null;
+    this.showPdfPopup = true;
+
+    this.giroSvc.descargarComprobantePagoPdf(this.pagoGiro.id_pago).subscribe({
+      next: (blob) => {
+        if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfPopupUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl);
+        this.pdfPopupLoading = false;
+      },
+      error: (err) => {
+        this.pdfPopupLoading = false;
+        this.showPdfPopup = false;
+        this.snack.open(err.error?.message || 'No se pudo generar el comprobante de pago.', 'Cerrar', { duration: 5000 });
+      },
     });
   }
 

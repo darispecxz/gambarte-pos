@@ -174,6 +174,8 @@ export interface HistorialGiroRecord {
   usuarioFinancieroId?: number;
   tieneComplemento?: number;
   operador: string | null;
+  idPago?: number | null;
+  fechaPago?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -271,6 +273,13 @@ export class GiroService {
     if (estado !== undefined && estado !== null) params = params.set('estado', estado.toString());
     if (codigo) params = params.set('codigo', codigo);
     return this.unwrap(this.http.get<Envelope<HistorialGiroRecord[]>>(`${this.base}/historial-giro`, { params }));
+  }
+
+  reportePagosGiro(desde: string, hasta?: string, codigo?: string): Observable<HistorialGiroRecord[]> {
+    let params = new HttpParams().set('desde', desde);
+    if (hasta) params = params.set('hasta', hasta);
+    if (codigo) params = params.set('codigo', codigo);
+    return this.unwrap(this.http.get<Envelope<HistorialGiroRecord[]>>(`${this.base}/reporte-pagos-giro`, { params }));
   }
 
   comprobantePdfUrl(id: number): string {
