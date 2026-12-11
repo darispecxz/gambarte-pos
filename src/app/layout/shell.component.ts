@@ -167,7 +167,7 @@ const ROLES_ADMIN = [ROL_OPERADOR, ROL_ADMIN, ROL_RESP_AGENCIA];
             </div>
             <!-- Giro Nacional (collapsible) -->
             <div class="nav-group" [class.open]="giroAbierto">
-              <a class="nav-item" data-icon="location_on" [class.active]="isActive('/giro') || isActive('/historial-giro')"
+              <a class="nav-item" data-icon="location_on" [class.active]="isActive('/giro') || isActive('/historial-giro') || isActive('/historial-pago-giro')"
                  (click)="toggleGroup('giro')" [attr.aria-expanded]="giroAbierto">
                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 8l10 6 10-6"/></svg>
                 <span class="lbl">Giro Nacional</span>
@@ -191,6 +191,10 @@ const ROLES_ADMIN = [ROL_OPERADOR, ROL_ADMIN, ROL_RESP_AGENCIA];
                      routerLink="/historial-giro" (click)="onNavClick()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                     Historial</a>
+                  <a class="sub-item" data-icon="receipt_long" [class.active]="isActive('/historial-pago-giro')"
+                     routerLink="/historial-pago-giro" (click)="onNavClick()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+                    Reporte de pagos</a>
                 </div>
               }
             </div>

@@ -9,7 +9,7 @@ import { environment } from '../../environments/environment';
 // tras un 401 reutiliza el mismo cuerpo (incl. el `uuid` de idempotencia), así que
 // un reenvío nunca duplica la operación: la API devuelve el comprobante previo.
 const MONETARY_POST = [
-  '/apertura', '/cierre', '/cierre-con-apertura',
+  '/apertura', '/cierre', '/cierre-con-apertura', '/apertura-lote', '/cierre-lote',
   '/registrar-cambio',
   '/registrar-giro', '/pagar-giro', '/devolver-giro',
   '/registrar-remesa', '/pagar-remesa', '/preprocesar-remesas', '/confirmar-preproceso',

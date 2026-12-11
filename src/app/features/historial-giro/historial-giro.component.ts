@@ -2,6 +2,7 @@ import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable } from 'rxjs';
 import { GiroService, HistorialGiroRecord } from '../../core/giro.service';
@@ -13,6 +14,9 @@ import { UifDocsService } from '../../core/uif-docs.service';
   imports: [CommonModule, FormsModule, MatSnackBarModule],
   template: `
     <div class="page">
+      @if (esReportePagos) {
+        <div class="report-title"><h1>Reporte de Pago de Giro Nacional</h1><p>Giros pagados en esta agencia durante el período seleccionado.</p></div>
+      }
 
       <!-- FILTERS -->
       <div class="filter-bar">
@@ -29,10 +33,14 @@ import { UifDocsService } from '../../core/uif-docs.service';
           <div class="field-inline">
             <label>Estado</label>
             <select [(ngModel)]="filterEstado">
-              <option value="">Todos</option>
-              <option value="0">Pendiente</option>
-              <option value="1">Pagado</option>
-              <option value="2">Devuelto</option>
+              @if (!esReportePagos) {
+                <option value="">Todos</option>
+                <option value="0">Pendiente</option>
+                <option value="1">Pagado</option>
+                <option value="2">Devuelto</option>
+              } @else {
+                <option value="1">Pagado</option>
+              }
             </select>
           </div>
           <div class="field-inline">
@@ -89,7 +97,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
               @for (g of filteredGiros; track g.id) {
                 <tr>
                   <td class="td-comprobantes">
-                    <button class="btn-icon-pdf" title="Comprobante de envio" (click)="abrirPdfPopup('comprobante', g.id)">
+                    <button class="btn-icon-pdf" [title]="esReportePagos ? 'Comprobante de pago' : 'Comprobante de envío'" (click)="abrirComprobantePrincipal(g)">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                     </button>
                   </td>
@@ -257,6 +265,16 @@ import { UifDocsService } from '../../core/uif-docs.service';
                   </div>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                 </button>
+                @if (selectedGiro.idPago) {
+                  <button class="doc-item" (click)="abrirPdfPopup('pago', selectedGiro.idPago)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15945b" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><path d="m9 12 2 2 4-4"/></svg>
+                    <div class="doc-info">
+                      <span class="doc-name">Comprobante de Pago</span>
+                      <span class="doc-sub">{{ selectedGiro.fechaPago || 'Pago realizado' }}</span>
+                    </div>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                }
                 <button class="doc-item" (click)="abrirPdfPopup('factura', selectedGiro.id)">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                   <div class="doc-info">
@@ -300,6 +318,11 @@ import { UifDocsService } from '../../core/uif-docs.service';
           </div>
 
           <div class="drawer-footer">
+            @if (selectedGiro.idPago) {
+              <button class="btn-print" (click)="abrirPdfPopup('pago', selectedGiro.idPago)">
+                Comprobante de pago
+              </button>
+            }
             <button class="btn-print" (click)="abrirPdfPopup('comprobante', selectedGiro.id)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
               Comprobante
@@ -451,6 +474,9 @@ import { UifDocsService } from '../../core/uif-docs.service';
     .btn-print-sm:hover { background: var(--orange-bg, #fff8f0); color: #F58634; border-color: #F58634; }
 
     .empty-state { text-align: center; padding: 60px 20px; color: var(--text-secondary, #94a3b8); }
+    .report-title { margin: 0 0 16px; }
+    .report-title h1 { margin: 0; font-size: 20px; color: var(--text, #14213d); }
+    .report-title p { margin: 4px 0 0; color: var(--text-secondary, #64748b); font-size: 13px; }
     .empty-state p { margin-top: 12px; font-size: 14px; }
 
     /* ===== DRAWER ===== */
@@ -589,6 +615,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
 })
 export class HistorialGiroComponent implements OnInit {
   private giroSvc = inject(GiroService);
+  private router = inject(Router);
   private uifDocs = inject(UifDocsService);
   private snack = inject(MatSnackBar);
   private sanitizer = inject(DomSanitizer);
@@ -602,6 +629,7 @@ export class HistorialGiroComponent implements OnInit {
   searchTerm = '';
   giros: HistorialGiroRecord[] = [];
   selectedGiro: HistorialGiroRecord | null = null;
+  esReportePagos = false;
 
   showPdfPopup = false;
   pdfPopupUrl: SafeResourceUrl | null = null;
@@ -623,6 +651,8 @@ export class HistorialGiroComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.esReportePagos = this.router.url.startsWith('/historial-pago-giro');
+    if (this.esReportePagos) this.filterEstado = '1';
     const today = new Date().toISOString().slice(0, 10);
     this.desde = today;
     this.hasta = today;
@@ -637,7 +667,10 @@ export class HistorialGiroComponent implements OnInit {
     const estado = this.filterEstado !== '' ? +this.filterEstado : undefined;
     const codigo = this.filterCodigo.trim() || undefined;
 
-    this.giroSvc.historialGiros(this.desde, this.hasta || undefined, estado, codigo).subscribe({
+    const request = this.esReportePagos
+      ? this.giroSvc.reportePagosGiro(this.desde, this.hasta || undefined, codigo)
+      : this.giroSvc.historialGiros(this.desde, this.hasta || undefined, estado, codigo);
+    request.subscribe({
       next: (records) => {
         this.giros = records;
         this.loadingGiros = false;
@@ -688,15 +721,22 @@ export class HistorialGiroComponent implements OnInit {
     });
   }
 
-  abrirPdfPopup(tipo: 'comprobante' | 'factura', id: number): void {
-    this.pdfPopupTitulo = tipo === 'comprobante' ? 'Comprobante de Giro' : 'Factura de Comisión';
+  abrirComprobantePrincipal(giro: HistorialGiroRecord): void {
+    if (this.esReportePagos && giro.idPago) this.abrirPdfPopup('pago', giro.idPago);
+    else this.abrirPdfPopup('comprobante', giro.id);
+  }
+
+  abrirPdfPopup(tipo: 'comprobante' | 'factura' | 'pago', id: number): void {
+    this.pdfPopupTitulo = tipo === 'comprobante' ? 'Comprobante de Giro' : tipo === 'pago' ? 'Comprobante de Pago de Giro' : 'Factura de Comisión';
     this.pdfPopupLoading = true;
     this.pdfPopupUrl = null;
     this.showPdfPopup = true;
 
     const obs = tipo === 'comprobante'
       ? this.giroSvc.descargarComprobantePdf(id)
-      : this.giroSvc.descargarFacturaPdf(id);
+      : tipo === 'pago'
+        ? this.giroSvc.descargarComprobantePagoPdf(id)
+        : this.giroSvc.descargarFacturaPdf(id);
 
     obs.subscribe({
       next: (blob) => {
