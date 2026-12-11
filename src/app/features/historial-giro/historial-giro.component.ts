@@ -90,16 +90,21 @@ import { UifDocsService } from '../../core/uif-docs.service';
                 <th class="th-num">Total [BOB]</th>
                 <th>Pago</th>
                 <th>Estado</th>
-                <th class="th-act"></th>
+                @if (!esReportePagos) { <th class="th-act"></th> }
               </tr>
             </thead>
             <tbody>
               @for (g of filteredGiros; track g.id) {
-                <tr>
+                <tr [class.report-row]="esReportePagos" (click)="esReportePagos && verDetalle(g)">
                   <td class="td-comprobantes">
-                    <button class="btn-icon-pdf" [title]="esReportePagos ? 'Comprobante de pago' : 'Comprobante de envío'" (click)="abrirComprobantePrincipal(g)">
+                    <button class="btn-icon-pdf" title="Comprobante de envío" (click)="abrirPdfPopup('comprobante', g.id); $event.stopPropagation()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                     </button>
+                    @if (esReportePagos && g.idPago) {
+                      <button class="btn-icon-pdf payment-proof" title="Comprobante de pago" (click)="abrirPdfPopup('pago', g.idPago); $event.stopPropagation()">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#15945b" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 12h8M8 16h5M8 8h8"/><path d="m15 5 2 2 3-3"/></svg>
+                      </button>
+                    }
                   </td>
                   <td class="td-code">{{ g.codigo }}</td>
                   <td class="td-hora">{{ formatFechaOnly(g.fecha) }}</td>
@@ -124,14 +129,18 @@ import { UifDocsService } from '../../core/uif-docs.service';
                       {{ g.estadoDesc }}
                     </span>
                   </td>
+                  @if (!esReportePagos) {
                   <td class="td-act">
                     <button class="btn-eye" (click)="verDetalle(g)" title="Ver detalle">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                     </button>
+                    @if (!esReportePagos) {
                     <button class="btn-print-sm" (click)="abrirPdfPopup('factura', g.id)" title="Factura PDF">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                     </button>
+                    }
                   </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -275,6 +284,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                   </button>
                 }
+                @if (!esReportePagos) {
                 <button class="doc-item" (click)="abrirPdfPopup('factura', selectedGiro.id)">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                   <div class="doc-info">
@@ -283,6 +293,7 @@ import { UifDocsService } from '../../core/uif-docs.service';
                   </div>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                 </button>
+                }
                 @if (selectedGiro.impresionPcc08 === 'S') {
                   <button class="doc-item" (click)="abrirUifDoc('pcc08')">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F58634" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -327,10 +338,12 @@ import { UifDocsService } from '../../core/uif-docs.service';
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
               Comprobante
             </button>
+            @if (!esReportePagos) {
             <button class="btn-print" (click)="abrirPdfPopup('factura', selectedGiro.id)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
               Factura
             </button>
+            }
           </div>
         </div>
       }
@@ -471,6 +484,9 @@ import { UifDocsService } from '../../core/uif-docs.service';
       display: flex; align-items: center; justify-content: center;
     }
     .btn-eye:hover { background: var(--hover-bg, #f8fafc); color: var(--text, #14213d); border-color: #F58634; }
+    .report-row { cursor: pointer; }
+    .report-row:hover td { background: var(--hover-bg, #f8fafc); }
+    .payment-proof:hover { background: #effaf4; border-color: #15945b; }
     .btn-print-sm:hover { background: var(--orange-bg, #fff8f0); color: #F58634; border-color: #F58634; }
 
     .empty-state { text-align: center; padding: 60px 20px; color: var(--text-secondary, #94a3b8); }
