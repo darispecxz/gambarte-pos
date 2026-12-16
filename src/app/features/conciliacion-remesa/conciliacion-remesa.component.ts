@@ -1,6 +1,7 @@
 import { Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -133,6 +134,33 @@ import { RemesaService, ConciliacionRemesaRecord, ConciliacionRemesaResult } fro
           <p>No hay remesas pagadas en el rango seleccionado.</p>
         </div>
       }
+
+      <!-- ===== BOLETA POPUP ===== -->
+      @if (showBoletaPopup) {
+        <div class="pdf-overlay" (click)="cerrarBoletaPopup()">
+          <div class="pdf-modal" (click)="$event.stopPropagation()">
+            <div class="pdf-modal-header">
+              <h3>Comprobante de la remesa {{ boletaCodigo }}</h3>
+              <div class="pdf-modal-actions">
+                @if (boletaRawUrl) {
+                  <button class="btn-secondary btn-sm" (click)="abrirBoletaEnPestana()" title="Abrir en una pestaña nueva">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    Abrir
+                  </button>
+                }
+                <button class="btn-icon-close" (click)="cerrarBoletaPopup()">&#x2715;</button>
+              </div>
+            </div>
+            <div class="pdf-body">
+              @if (boletaEsPdf && boletaSafeUrl) {
+                <iframe [src]="boletaSafeUrl" class="pdf-iframe"></iframe>
+              } @else if (!boletaEsPdf && boletaRawUrl) {
+                <img [src]="boletaRawUrl" class="boleta-img" alt="Comprobante de la remesa {{ boletaCodigo }}">
+              }
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -195,6 +223,20 @@ import { RemesaService, ConciliacionRemesaRecord, ConciliacionRemesaResult } fro
     .empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted, #94a3b8); }
     .empty-state p { margin-top: 12px; font-size: 14px; }
 
+    /* ===== BOLETA POPUP ===== */
+    .pdf-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200; display: flex; align-items: center; justify-content: center; }
+    .pdf-modal { background: var(--card-bg, #fff); border-radius: 14px; width: 560px; max-width: 95vw; height: 85vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+    .pdf-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border, #e5e7eb); flex-shrink: 0; }
+    .pdf-modal-header h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary, #14213d); }
+    .pdf-modal-actions { display: flex; align-items: center; gap: 8px; }
+    .btn-secondary { padding: 9px 18px; border: 1px solid var(--border, #d1d5db); border-radius: 8px; background: var(--card-bg, #fff); color: var(--text-primary, #334155); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 4px; }
+    .btn-secondary:hover { background: var(--hover-bg, #f8fafc); border-color: var(--text-muted, #94a3b8); }
+    .btn-icon-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border, #d1d5db); background: var(--card-bg, #fff); cursor: pointer; font-size: 16px; color: var(--text-secondary, #64748b); display: flex; align-items: center; justify-content: center; }
+    .btn-icon-close:hover { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
+    .pdf-body { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; background: #f1f5f9; }
+    .pdf-iframe { flex: 1; border: none; width: 100%; height: 100%; }
+    .boleta-img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+
     @media (max-width: 700px) {
       .filter-left { flex-direction: column; align-items: stretch; }
       .report-filter, .report-filter.date-filter { width: 100%; }
@@ -204,6 +246,7 @@ import { RemesaService, ConciliacionRemesaRecord, ConciliacionRemesaResult } fro
 export class ConciliacionRemesaComponent implements OnInit {
   private remesaSvc = inject(RemesaService);
   private snack = inject(MatSnackBar);
+  private sanitizer = inject(DomSanitizer);
 
   loading = false;
   desde = '';
@@ -214,6 +257,12 @@ export class ConciliacionRemesaComponent implements OnInit {
   @ViewChild('boletaInput') boletaInput!: ElementRef<HTMLInputElement>;
   subiendoBoleta = false;
   private boletaTarget: ConciliacionRemesaRecord | null = null;
+
+  showBoletaPopup = false;
+  boletaEsPdf = false;
+  boletaRawUrl: string | null = null;
+  boletaSafeUrl: SafeResourceUrl | null = null;
+  boletaCodigo: number | null = null;
 
   get rangoInvalido(): boolean {
     return !!this.desde && !!this.hasta && this.hasta < this.desde;
@@ -290,7 +339,26 @@ export class ConciliacionRemesaComponent implements OnInit {
   }
 
   verBoleta(r: ConciliacionRemesaRecord): void {
-    if (r.boletaUrl) window.open(r.boletaUrl, '_blank');
+    if (!r.tieneBoleta || !r.boletaUrl) return;
+    const url = r.boletaUrl;
+    const ext = url.split('?')[0].split('#')[0].toLowerCase();
+    this.boletaEsPdf = ext.endsWith('.pdf');
+    this.boletaRawUrl = url;
+    this.boletaSafeUrl = this.boletaEsPdf ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
+    this.boletaCodigo = r.codigo;
+    this.showBoletaPopup = true;
+  }
+
+  cerrarBoletaPopup(): void {
+    this.showBoletaPopup = false;
+    this.boletaRawUrl = null;
+    this.boletaSafeUrl = null;
+    this.boletaCodigo = null;
+    this.boletaEsPdf = false;
+  }
+
+  abrirBoletaEnPestana(): void {
+    if (this.boletaRawUrl) window.open(this.boletaRawUrl, '_blank');
   }
 
   exportarCsv(): void {
