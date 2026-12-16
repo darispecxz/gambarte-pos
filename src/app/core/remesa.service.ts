@@ -278,6 +278,44 @@ export interface ReporteRemesaRecord {
   cajero: string | null;
   agenciaPago: string | null;
   fechaPreproceso: string | null;
+  tieneBoleta?: boolean;
+  boletaUrl?: string | null;
+}
+
+export interface ConciliacionRemesaRecord {
+  codigo: number;
+  correlativoPais: string;
+  fechaEnvio: string;
+  origen: string;
+  destino: string;
+  fechaPago: string;
+  formaPago: number | null;
+  formaPagoDesc: string;
+  operador: string;
+  agenciaPago: string;
+  moneda: string;
+  montoEnviado: number;
+  comision: number;
+  comPagPorc: number;
+  comisionCobrar: number;
+  remitente: string;
+  destinatario: string;
+  docDestinatario: string;
+  idPago: number | null;
+  tieneBoleta: boolean;
+  boletaUrl: string | null;
+}
+
+export interface ConciliacionRemesaResult {
+  rows: ConciliacionRemesaRecord[];
+  totales: {
+    registros: number;
+    montoBob: number;
+    montoUsd: number;
+    comisionCobrar: number;
+    conBoleta: number;
+    sinBoleta: number;
+  };
 }
 
 export interface PreprocesoRemesaRecord {
@@ -467,6 +505,16 @@ export class RemesaService {
     if (codigo !== undefined && codigo !== null) params = params.set('codigo', codigo.toString());
     if (tipoPago !== undefined && tipoPago !== null) params = params.set('tipo_pago', tipoPago.toString());
     return this.unwrap(this.http.get<Envelope<ReporteRemesaRecord[]>>(`${this.base}/reporte-remesas`, { params }));
+  }
+
+  conciliacionRemesas(desde: string, hasta?: string): Observable<ConciliacionRemesaResult> {
+    let params = new HttpParams().set('desde', desde);
+    if (hasta) params = params.set('hasta', hasta);
+    return this.unwrap(this.http.get<Envelope<ConciliacionRemesaResult>>(`${this.base}/conciliacion-remesas`, { params }));
+  }
+
+  estadoBoletaRemesa(codigo: number): Observable<{ tieneBoleta: boolean; boletaUrl: string | null }> {
+    return this.unwrap(this.http.get<Envelope<{ tieneBoleta: boolean; boletaUrl: string | null }>>(`${this.base}/estado-boleta-remesa/${codigo}`));
   }
 
   confirmarPreproceso(body: { codigo: number; uuid: string }): Observable<any> {

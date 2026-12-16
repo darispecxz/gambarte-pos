@@ -1049,12 +1049,24 @@ export class CajaComponent implements OnInit {
 
   startApertura(pc: PhysicalCaja): void {
     this.activeCaja = pc;
-    const sinAbrir = pc.monedas.filter(m => m.sesion_hoy?.estado === 'sin_abrir' && m.boveda_abierta);
+    const sinAbrir = pc.monedas.filter(m => m.sesion_hoy?.estado === 'sin_abrir');
 
-    const withFunds = sinAbrir.filter(c => c.boveda_disponible !== null && c.boveda_disponible > 0);
-    const withoutFunds = sinAbrir.filter(c => c.boveda_disponible === null || c.boveda_disponible <= 0);
+    // El FORMULARIO solo muestra las monedas disponibles en bóveda (hay saldo que
+    // contar). El resto de monedas de la caja se abren en 0 sin arqueo: el backend
+    // abre con 'A' TODAS las monedas de la caja física, así nunca se abren menos
+    // monedas de las que luego se cierran.
+    let withFunds = sinAbrir.filter(c => c.boveda_disponible !== null && c.boveda_disponible > 0);
 
-    this.zeroAperturaCajas = withoutFunds;
+    // Si no hay ninguna moneda con disponible en bóveda, igual hay que confirmar la
+    // apertura: se muestra solo BOB (en 0) como paso de confirmación.
+    if (withFunds.length === 0) {
+      const bob = sinAbrir.find(m => m.moneda?.toUpperCase() === 'BOB') ?? sinAbrir[0];
+      withFunds = bob ? [bob] : [];
+    }
+
+    const mostradas = new Set(withFunds.map(c => c.id_caja));
+    this.zeroAperturaCajas = sinAbrir.filter(c => !mostradas.has(c.id_caja));
+
     this.mode = 'apertura';
     this.initStepper(withFunds);
   }
@@ -1063,22 +1075,28 @@ export class CajaComponent implements OnInit {
 
   startCierre(pc: PhysicalCaja): void {
     this.activeCaja = pc;
-    this.cierreMandatory = pc.monedas.filter(m => m.sesion_hoy?.estado === 'abierta');
-    this.cierreExtras = pc.monedas.filter(m => m.sesion_hoy?.estado === 'sin_abrir');
+    const abiertas = pc.monedas.filter(m => m.sesion_hoy?.estado === 'abierta');
 
-    this.cierreExtraSelections = this.cierreExtras.map(caja => ({
-      caja,
-      selected: false,
-      hasBoveda: caja.boveda_disponible !== null,
-      disponible: caja.boveda_disponible ?? 0,
-    }));
+    // El FORMULARIO solo muestra las monedas en las que el cajero tiene saldo != 0.
+    // Si está en 0 en todas, se muestra solo BOB para confirmar el cierre. El resto
+    // de monedas abiertas las cierra el backend en 0, así toda moneda abierta se
+    // cierra (nunca queda una abierta sin cerrar).
+    const conSaldo = abiertas.filter(m => Math.abs(m.saldo_actual ?? 0) > 0.00001);
 
-    if (this.cierreExtras.length === 0) {
-      this.mode = 'cierre';
-      this.initStepper(this.cierreMandatory);
+    let target: CajaInfo[];
+    if (conSaldo.length > 0) {
+      target = conSaldo;
     } else {
-      this.mode = 'cierre-select';
+      const bob = abiertas.find(m => m.moneda?.toUpperCase() === 'BOB') ?? abiertas[0];
+      target = bob ? [bob] : [];
     }
+
+    this.cierreMandatory = abiertas;
+    this.cierreExtras = [];
+    this.cierreExtraSelections = [];
+
+    this.mode = 'cierre';
+    this.initStepper(target);
   }
 
   get cierreExtraSelectedCount(): number {
@@ -1297,6 +1315,7 @@ export class CajaComponent implements OnInit {
     const disponibleBoveda = s.caja.boveda_disponible;
     const dentroDeBoveda = this.mode !== 'apertura'
       || s.isExtra
+      || s.totalCalculado === 0 // abrir en 0 nunca consume bóveda
       || (disponibleBoveda !== null && s.totalCalculado <= disponibleBoveda + 0.0001);
     s.isValid = s.totalConfirmado !== null
       && s.totalConfirmado === s.totalCalculado
