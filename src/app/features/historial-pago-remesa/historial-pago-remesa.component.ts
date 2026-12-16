@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -18,6 +18,7 @@ import Swal from 'sweetalert2';
   imports: [CommonModule, FormsModule, MatSnackBarModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatIconModule, MatButtonModule],
   template: `
     <div class="page">
+      <input #boletaInput type="file" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" hidden (change)="onBoletaSelected($event)">
       <header class="report-heading">
         <span class="report-heading-icon"><mat-icon>fact_check</mat-icon></span>
         <div><h1>Reportes de pago de remesas</h1><p>Consulta pagos en efectivo y depósitos registrados.</p></div>
@@ -149,6 +150,17 @@ import Swal from 'sweetalert2';
                       <button class="btn-print-sm" (click)="abrirPdfPopup(r.idPago!)" title="Comprobante PDF">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                       </button>
+                    }
+                    @if (r.estado === 1) {
+                      @if (r.tieneBoleta) {
+                        <button class="btn-boleta ok" (click)="verBoleta(r)" title="Ver comprobante adjunto">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        </button>
+                      } @else {
+                        <button class="btn-boleta" (click)="pedirBoleta(r)" title="Adjuntar comprobante" [disabled]="subiendoBoleta">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                        </button>
+                      }
                     }
                   </td>
                 </tr>
@@ -286,6 +298,27 @@ import Swal from 'sweetalert2';
           </div>
 
           <div class="drawer-footer">
+            @if (detalle.estado === 1) {
+              @if (detalle.tieneBoleta) {
+                <button class="btn-boleta-lg ok" (click)="verBoleta(detalle)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                  Ver comprobante
+                </button>
+                <button class="btn-boleta-lg" (click)="pedirBoleta(detalle)" [disabled]="subiendoBoleta">
+                  @if (subiendoBoleta) { <div class="spinner-sm"></div> } @else {
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                    Reemplazar
+                  }
+                </button>
+              } @else {
+                <button class="btn-boleta-lg attach" (click)="pedirBoleta(detalle)" [disabled]="subiendoBoleta">
+                  @if (subiendoBoleta) { <div class="spinner-sm"></div> Subiendo... } @else {
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                    Adjuntar comprobante
+                  }
+                </button>
+              }
+            }
             @if (detalle.estado === 0) {
               <button class="btn-pagar" (click)="irAPagar(detalle.codigo)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -472,6 +505,17 @@ import Swal from 'sweetalert2';
     .btn-confirm-sm { width: 30px; height: 30px; border: 1px solid #F58634; border-radius: 7px; background: var(--card-bg, #fff); color: #F58634; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .btn-confirm-sm:hover:not(:disabled) { background: #F58634; color: #fff; }
     .btn-confirm-sm:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-boleta { width: 30px; height: 30px; border: 1px solid var(--border, #e5e7eb); border-radius: 7px; background: var(--card-bg, #fff); color: #b45309; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .btn-boleta:hover:not(:disabled) { background: #fff7ed; border-color: #f58634; color: #c2410c; }
+    .btn-boleta:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-boleta.ok { color: #15803d; }
+    .btn-boleta.ok:hover { background: #dcfce7; border-color: #15803d; }
+    .btn-boleta-lg { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border: 1px solid var(--border, #d1d5db); border-radius: 8px; background: var(--card-bg, #fff); color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .btn-boleta-lg:hover:not(:disabled) { background: var(--hover-bg, #f8fafc); }
+    .btn-boleta-lg:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-boleta-lg.ok { color: #15803d; border-color: #bbf7d0; }
+    .btn-boleta-lg.attach { background: #f58634; color: #fff; border: none; }
+    .btn-boleta-lg.attach:hover:not(:disabled) { background: #e0740a; }
 
     /* ===== EMPTY ===== */
     .empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted, #94a3b8); }
@@ -652,6 +696,10 @@ export class HistorialPagoRemesaComponent implements OnInit {
   detalle: ReporteRemesaRecord | null = null;
   confirmandoDeposito = false;
 
+  @ViewChild('boletaInput') boletaInput!: ElementRef<HTMLInputElement>;
+  subiendoBoleta = false;
+  private boletaTarget: ReporteRemesaRecord | null = null;
+
   showPdfPopup = false;
   pdfPopupUrl: SafeResourceUrl | null = null;
   pdfPopupLoading = false;
@@ -800,6 +848,42 @@ export class HistorialPagoRemesaComponent implements OnInit {
         }
       });
     });
+  }
+
+  pedirBoleta(r: ReporteRemesaRecord): void {
+    this.boletaTarget = r;
+    const input = this.boletaInput?.nativeElement;
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+  }
+
+  onBoletaSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const r = this.boletaTarget;
+    if (!file || !r) return;
+
+    this.subiendoBoleta = true;
+    this.remesaSvc.subirBoletaPagoRemesa(r.codigo, file).subscribe({
+      next: (data: any) => {
+        this.subiendoBoleta = false;
+        r.tieneBoleta = true;
+        if (data?.url) r.boletaUrl = data.url;
+        this.boletaTarget = null;
+        this.snack.open('Comprobante adjuntado correctamente', 'OK', { duration: 4000 });
+      },
+      error: (e) => {
+        this.subiendoBoleta = false;
+        this.boletaTarget = null;
+        this.snack.open(e.message || 'Error al adjuntar comprobante', 'OK', { duration: 5000 });
+      },
+    });
+  }
+
+  verBoleta(r: ReporteRemesaRecord): void {
+    if (r.boletaUrl) window.open(r.boletaUrl, '_blank');
   }
 
   formatFecha(fecha: string): string {

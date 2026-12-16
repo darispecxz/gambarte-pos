@@ -128,6 +128,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/historial-pago-remesa/historial-pago-remesa.component').then(m => m.HistorialPagoRemesaComponent),
       },
       {
+        path: 'conciliacion-remesa',
+        loadComponent: () => import('./features/conciliacion-remesa/conciliacion-remesa.component').then(m => m.ConciliacionRemesaComponent),
+      },
+      {
         path: 'movimientos',
         children: [
           { path: '', pathMatch: 'full', loadComponent: () => import('./features/movimientos/movimientos.component').then(m => m.MovimientosComponent) },
