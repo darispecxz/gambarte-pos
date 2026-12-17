@@ -112,12 +112,20 @@ import { RemesaService, ConciliacionRemesaRecord, ConciliacionRemesaResult } fro
                   <td class="td-cliente">{{ r.destinatario }}</td>
                   <td class="th-center">
                     @if (r.tieneBoleta) {
-                      <button class="btn-boleta ok" (click)="verBoleta(r)" title="Ver comprobante adjunto">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                      <button class="btn-boleta ok" (click)="verBoleta(r)" title="Ver comprobante adjunto" [disabled]="boletaAccionCodigo === r.codigo">
+                        @if (boletaAccionCodigo === r.codigo) {
+                          <span class="btn-spinner"></span>
+                        } @else {
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        }
                       </button>
                     } @else {
-                      <button class="btn-boleta" (click)="pedirBoleta(r)" title="Adjuntar comprobante" [disabled]="subiendoBoleta">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                      <button class="btn-boleta" (click)="pedirBoleta(r)" title="Adjuntar comprobante" [disabled]="subiendoBoleta || boletaAccionCodigo === r.codigo">
+                        @if (boletaAccionCodigo === r.codigo) {
+                          <span class="btn-spinner"></span>
+                        } @else {
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                        }
                       </button>
                     }
                   </td>
@@ -193,6 +201,7 @@ import { RemesaService, ConciliacionRemesaRecord, ConciliacionRemesaResult } fro
 
     .loading-box { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 60px 0; color: var(--text-secondary, #64748b); font-size: 14px; }
     .spinner { width: 28px; height: 28px; border: 3px solid var(--border, #e5e7eb); border-top-color: #F58634; border-radius: 50%; animation: spin .7s linear infinite; }
+    .btn-spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid rgba(0,0,0,.18); border-top-color: currentColor; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .table-wrapper { background: var(--card-bg, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 12px; overflow: auto; }
@@ -256,6 +265,8 @@ export class ConciliacionRemesaComponent implements OnInit {
 
   @ViewChild('boletaInput') boletaInput!: ElementRef<HTMLInputElement>;
   subiendoBoleta = false;
+  // Código de la remesa cuya boleta se está viendo o subiendo (para el spinner por fila).
+  boletaAccionCodigo: number | null = null;
   private boletaTarget: ConciliacionRemesaRecord | null = null;
 
   showBoletaPopup = false;
@@ -320,9 +331,11 @@ export class ConciliacionRemesaComponent implements OnInit {
     if (!file || !r) return;
 
     this.subiendoBoleta = true;
+    this.boletaAccionCodigo = r.codigo;
     this.remesaSvc.subirBoletaPagoRemesa(r.codigo, file).subscribe({
       next: (data: any) => {
         this.subiendoBoleta = false;
+        this.boletaAccionCodigo = null;
         r.tieneBoleta = true;
         if (data?.url) r.boletaUrl = data.url;
         if (this.result) {
@@ -334,6 +347,7 @@ export class ConciliacionRemesaComponent implements OnInit {
       },
       error: (e) => {
         this.subiendoBoleta = false;
+        this.boletaAccionCodigo = null;
         this.boletaTarget = null;
         this.snack.open(e.message || 'Error al adjuntar comprobante', 'OK', { duration: 5000 });
       },
@@ -343,9 +357,11 @@ export class ConciliacionRemesaComponent implements OnInit {
   verBoleta(r: ConciliacionRemesaRecord): void {
     if (!r.tieneBoleta || this.cargandoBoleta) return;
     this.cargandoBoleta = true;
+    this.boletaAccionCodigo = r.codigo;
     this.remesaSvc.verBoletaPagoRemesa(r.codigo).subscribe({
       next: (blob) => {
         this.cargandoBoleta = false;
+        this.boletaAccionCodigo = null;
         this.revocarBoletaObjUrl();
         const objUrl = URL.createObjectURL(blob);
         this.boletaObjUrl = objUrl;
@@ -357,6 +373,7 @@ export class ConciliacionRemesaComponent implements OnInit {
       },
       error: () => {
         this.cargandoBoleta = false;
+        this.boletaAccionCodigo = null;
         this.snack.open('No se pudo cargar la boleta.', 'Cerrar', { duration: 3000 });
       },
     });
