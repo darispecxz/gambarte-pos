@@ -263,6 +263,8 @@ export class ConciliacionRemesaComponent implements OnInit {
   boletaRawUrl: string | null = null;
   boletaSafeUrl: SafeResourceUrl | null = null;
   boletaCodigo: number | null = null;
+  cargandoBoleta = false;
+  private boletaObjUrl: string | null = null;
 
   get rangoInvalido(): boolean {
     return !!this.desde && !!this.hasta && this.hasta < this.desde;
@@ -339,14 +341,25 @@ export class ConciliacionRemesaComponent implements OnInit {
   }
 
   verBoleta(r: ConciliacionRemesaRecord): void {
-    if (!r.tieneBoleta || !r.boletaUrl) return;
-    const url = r.boletaUrl;
-    const ext = url.split('?')[0].split('#')[0].toLowerCase();
-    this.boletaEsPdf = ext.endsWith('.pdf');
-    this.boletaRawUrl = url;
-    this.boletaSafeUrl = this.boletaEsPdf ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
-    this.boletaCodigo = r.codigo;
-    this.showBoletaPopup = true;
+    if (!r.tieneBoleta || this.cargandoBoleta) return;
+    this.cargandoBoleta = true;
+    this.remesaSvc.verBoletaPagoRemesa(r.codigo).subscribe({
+      next: (blob) => {
+        this.cargandoBoleta = false;
+        this.revocarBoletaObjUrl();
+        const objUrl = URL.createObjectURL(blob);
+        this.boletaObjUrl = objUrl;
+        this.boletaEsPdf = blob.type === 'application/pdf';
+        this.boletaRawUrl = objUrl;
+        this.boletaSafeUrl = this.boletaEsPdf ? this.sanitizer.bypassSecurityTrustResourceUrl(objUrl) : null;
+        this.boletaCodigo = r.codigo;
+        this.showBoletaPopup = true;
+      },
+      error: () => {
+        this.cargandoBoleta = false;
+        this.snack.open('No se pudo cargar la boleta.', 'Cerrar', { duration: 3000 });
+      },
+    });
   }
 
   cerrarBoletaPopup(): void {
@@ -355,6 +368,14 @@ export class ConciliacionRemesaComponent implements OnInit {
     this.boletaSafeUrl = null;
     this.boletaCodigo = null;
     this.boletaEsPdf = false;
+    this.revocarBoletaObjUrl();
+  }
+
+  private revocarBoletaObjUrl(): void {
+    if (this.boletaObjUrl) {
+      URL.revokeObjectURL(this.boletaObjUrl);
+      this.boletaObjUrl = null;
+    }
   }
 
   abrirBoletaEnPestana(): void {
