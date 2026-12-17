@@ -517,6 +517,12 @@ export class RemesaService {
     return this.unwrap(this.http.get<Envelope<{ tieneBoleta: boolean; boletaUrl: string | null }>>(`${this.base}/estado-boleta-remesa/${codigo}`));
   }
 
+  // Sirve la boleta desde el API (blob same-origin) para incrustarla sin el
+  // bloqueo de iframe cross-origin de CGR (ERR_BLOCKED_BY_RESPONSE).
+  verBoletaPagoRemesa(codigo: number): Observable<Blob> {
+    return this.http.get(`${this.base}/ver-boleta-pago-remesa/${codigo}`, { responseType: 'blob' });
+  }
+
   confirmarPreproceso(body: { codigo: number; uuid: string }): Observable<any> {
     return this.unwrap(this.http.post<Envelope<any>>(`${this.base}/confirmar-preproceso`, body));
   }
